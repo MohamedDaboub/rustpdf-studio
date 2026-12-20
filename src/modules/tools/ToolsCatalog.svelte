@@ -1,6 +1,6 @@
 <script lang="ts">
   import { appStore } from '$lib/stores/app.svelte';
-  import { tr } from '$lib/stores/i18n';
+  import { tr, trCategory } from '$lib/stores/i18n';
   import type { ModuleCategory } from '$lib/services/tauri';
   import ToolCard from '$lib/components/ToolCard.svelte';
   import { Search, Info } from 'lucide-svelte';
@@ -88,7 +88,7 @@
 <div class="catalog animate-enter">
   <div class="catalog-head">
     <div>
-      <h1>{categoryFilter ? categoryMeta[categoryFilter]?.title : tr(appStore.language, 'allTools')}</h1>
+      <h1>{categoryFilter ? trCategory(appStore.language, categoryFilter) : tr(appStore.language, 'allTools')}</h1>
       <p class="catalog-sub">
         {#if categoryFilter && categoryMeta[categoryFilter]}
           {categoryMeta[categoryFilter].guide}
@@ -115,7 +115,7 @@
     {#each groupedByCategory as group}
       <section class="cat-section">
         <div class="cat-section-head">
-          <h2>{group.meta.title} <span class="cat-count tabular-nums">{group.items.length}</span></h2>
+          <h2>{trCategory(appStore.language, group.cat)} <span class="cat-count tabular-nums">{group.items.length}</span></h2>
           <p>{group.meta.guide}</p>
         </div>
         <div class="catalog-grid">

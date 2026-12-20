@@ -95,9 +95,9 @@
       case 'pdf_merge':
         return ['pdf'];
       case 'video_merge':
-        return ['mp4', 'mkv', 'mov', 'webm', 'avi'];
+        return ['mp4', 'mkv', 'mov', 'webm', 'avi', 'm4v', 'flv', 'wmv', 'ts'];
       case 'audio_merge':
-        return ['mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac', 'opus'];
+        return ['mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac', 'opus', 'wma', 'aiff'];
     }
   });
 

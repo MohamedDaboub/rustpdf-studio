@@ -1,9 +1,9 @@
 use crate::errors::{AppError, AppResult};
 use crate::jobs::{JobStatus, JobUpdate};
 use crate::modules::media::{
-    merge_videos, preview_video_compress, probe_gpu_capabilities, probe_media, process_audio,
-    process_video, AudioOptions, GpuMediaCapabilities, MediaInfo, VideoCompressSampleResult,
-    VideoOptions,
+    extract_video_thumbnail, merge_videos, preview_video_compress, probe_gpu_capabilities,
+    probe_media, process_audio, process_video, AudioOptions, GpuMediaCapabilities, MediaInfo,
+    VideoCompressSampleResult, VideoOptions,
 };
 use crate::security::PathValidator;
 use crate::services::AppState;
@@ -27,6 +27,19 @@ pub async fn media_probe(input: String, state: State<'_, AppState>) -> AppResult
     // Media files are streamed by FFmpeg, so no artificial file-size limit applies.
     let valid = PathValidator::validate_existing_file(&input, 0)?;
     probe_media(&valid, &settings).await
+}
+
+#[tauri::command]
+pub async fn media_video_thumbnail(input: String, state: State<'_, AppState>) -> AppResult<String> {
+    let settings = state.current_settings();
+    let valid = PathValidator::validate_existing_file(&input, 0)?;
+    PathValidator::check_extension(
+        &valid,
+        &[
+            "mp4", "mkv", "mov", "webm", "avi", "m4v", "flv", "wmv", "ts",
+        ],
+    )?;
+    extract_video_thumbnail(&valid, &settings).await
 }
 
 #[tauri::command]

@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { ToolModuleDescriptor } from '$lib/services/tauri';
+  import { appStore } from '$lib/stores/app.svelte';
+  import { tr, trCategory } from '$lib/stores/i18n';
   import LucideIcon from './LucideIcon.svelte';
   import { ArrowUpRight } from 'lucide-svelte';
 
@@ -10,17 +12,6 @@
     tool: ToolModuleDescriptor;
     onopen: (id: string) => void;
   } = $props();
-
-  const categoryLabels: Record<string, string> = {
-    pdf: 'PDF',
-    video: 'Vidéo',
-    audio: 'Audio',
-    image: 'Image',
-    office: 'Office',
-    latex: 'LaTeX',
-    batch: 'Lots',
-    projects: 'Projets',
-  };
 
   const categoryColors: Record<string, string> = {
     pdf: '#e85d3f',
@@ -36,11 +27,11 @@
   let accent = $derived(categoryColors[tool.category] ?? 'var(--accent)');
 
   function engineText(t: ToolModuleDescriptor) {
-    if (t.availability === 'missing_dependency') return 'Moteur requis';
-    if (t.availability === 'planned') return 'Planifié';
+    if (t.availability === 'missing_dependency') return tr(appStore.language, 'engineRequired');
+    if (t.availability === 'planned') return tr(appStore.language, 'planned');
     if (t.id.startsWith('video.') && t.dependencies[0]?.includes('GPU')) return 'Local · GPU / FFmpeg';
     if (t.id.startsWith('video.') || t.id.startsWith('audio.')) return 'Local · FFmpeg';
-    return 'Local · Prêt';
+    return tr(appStore.language, 'engineReady');
   }
 </script>
 
@@ -69,7 +60,7 @@
       <span class="dot"></span>
       {engineText(tool)}
     </span>
-    <span class="tool-cat">{categoryLabels[tool.category] ?? tool.category}</span>
+    <span class="tool-cat">{trCategory(appStore.language, tool.category)}</span>
   </div>
 </button>
 

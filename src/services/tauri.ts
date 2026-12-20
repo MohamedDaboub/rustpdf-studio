@@ -234,6 +234,7 @@ export interface EngineProbe {
   available: boolean;
   path: string | null;
   version: string | null;
+  sizeMb?: number | null;
   updateAvailable: string | null;
   installMethod: string;
   isOptional: boolean;
@@ -816,6 +817,8 @@ export const api = {
     invoke<EngineAutoDetectReport>('auto_detect_engines', { applyToSettings }),
   installExternalEngine: (engineId: string, upgrade = false) =>
     invoke<EngineInstallResult>('install_external_engine', { engineId, upgrade }),
+  uninstallExternalEngine: (engineId: string) =>
+    invoke<EngineInstallResult>('uninstall_external_engine', { engineId }),
   checkAppUpdate: (channelOverride?: string | null, repoOverride?: string | null) =>
     invoke<AppUpdateInfo>('check_app_update', { channelOverride, repoOverride }),
   installAppUpdate: (assetUrl: string, assetName: string, expectedSha256?: string | null) =>
@@ -1068,6 +1071,7 @@ export const api = {
   // Phase 5: Audio & Video
   mediaGpuInfo: () => invoke<GpuMediaCapabilities>('media_gpu_info'),
   mediaProbe: (input: string) => invoke<MediaInfo>('media_probe', { input }),
+  mediaVideoThumbnail: (input: string) => invoke<string>('media_video_thumbnail', { input }),
   videoPreviewCompress: (input: string, options: VideoOptions) =>
     invoke<VideoCompressSampleResult>('video_preview_compress', { input, options }),
   audioProcess: (

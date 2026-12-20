@@ -377,6 +377,80 @@ pub fn pick_hw_encoder(caps: &GpuMediaCapabilities, codec: &str, hw_mode: &str) 
         .map(|s| (*s).to_string())
 }
 
+pub async fn extract_video_thumbnail(input: &Path, settings: &AppSettings) -> AppResult<String> {
+    let ffmpeg = resolve_ffmpeg(settings)?;
+    let clean_in = crate::storage::clean_display_path(input);
+    let dur = probe_media(input, settings)
+        .await
+        .map(|m| m.duration_sec)
+        .unwrap_or(0.0);
+    let seek = if dur > 2.0 {
+        (dur * 0.12).min(5.0)
+    } else if dur > 0.3 {
+        0.2
+    } else {
+        0.0
+    };
+
+    for ss in [seek, 0.0] {
+        let mut cmd = Command::new(&ffmpeg);
+        apply_no_window(&mut cmd);
+        cmd.args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-ss",
+            &format!("{ss:.2}"),
+            "-i",
+            &clean_in,
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=360:-2",
+            "-q:v",
+            "4",
+            "-f",
+            "image2pipe",
+            "-vcodec",
+            "mjpeg",
+            "pipe:1",
+        ]);
+        if let Ok(out) = cmd.output().await {
+            if out.status.success() && out.stdout.len() > 256 {
+                let b64 = encode_base64_small(&out.stdout);
+                return Ok(format!("data:image/jpeg;base64,{b64}"));
+            }
+        }
+    }
+    Err(AppError::Processing(
+        "impossible d'extraire une miniature vidéo".into(),
+    ))
+}
+
+fn encode_base64_small(bytes: &[u8]) -> String {
+    const TBL: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
+        let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TBL[((n >> 18) & 63) as usize] as char);
+        out.push(TBL[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TBL[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TBL[(n & 63) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
 pub async fn probe_media(input: &Path, settings: &AppSettings) -> AppResult<MediaInfo> {
     let ffprobe = resolve_ffprobe(settings).ok_or_else(|| AppError::MissingEngine {
         engine: "FFprobe".into(),

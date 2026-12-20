@@ -139,6 +139,14 @@ Cette feuille de route suit l’évolution modulaire de **RustPDF Studio** en pr
 
 ---
 
+## v0.9.3.2 — Taille & Désinstallation Moteurs, Drag Ghost Portail, Aperçu MP4, Drag&Drop Universel & i18n Étendu *(Accompli)*
+- **Moteurs externes détectés (`SettingsView` + `config/mod.rs`)** : mesure de l’espace disque occupé en **Mo / Go** (compatible Scoop `apps/<pkg>/current`, Winget, dossiers `bin/`) et **désinstallation** (`scoop` / `winget` / `cargo`) avec confirmation **Oui / Non** et estimation de l’espace libéré.
+- **Correctif badge flottant Drag & Drop (`VisualOrderOrganizer` + `FilePickerList`)** : montage en portail directement sur `document.body` (`transform: translate(-50%, -125%)`) pour éliminer le décalage causé par les animations `transform` parentes — le badge suit désormais la souris au pixel près.
+- **Drag & Drop universel + Aperçu vidéo MP4** : glisser-déposer et réorganisation par clic maintenu sur **tous les outils** (incluant **MP3 / Audio** avec extensions étendues `wma`/`aiff`/`flv`/`wmv`/`ts`), et **vraies miniatures d’image vidéo** (`media_video_thumbnail` via FFmpeg pipe stdout) dans `VisualOrderOrganizer` et `MediaWorkbench`.
+- **i18n FR / EN / AR (RTL) étendu** : dictionnaire enrichi (`100+` clés + `trCategory`) branché dans `Dashboard`, `ToolsCatalog`, `ToolCard`, `SettingsView`, `SystemView`, `FilePickerList`, `VisualOrderOrganizer`, `Sidebar`, `TopBar` et `StatusBar`.
+
+---
+
 ## v0.9.3.1 — Compression PDF iLovePDF Réelle (fix `\\?\`), Drag&Drop Pointeur, Langue Live FR/EN/AR, LaTeX Install/Aperçus & Audio Pro *(Accompli)*
 - **Correctif majeur Compression PDF (`64 Mo → ultra-léger`)** : suppression du préfixe Windows `\\?\` qui faisait échouer silencieusement Ghostscript (`/undefinedfilename`), ajout de `-dPassThroughJPEGImages=false`, seuils `-dColorImageDownsampleThreshold=1.0`, `-dColorImageFilter=/DCTEncode`, et profils calibrés (`extreme` 72 DPI Q38, `recommended` 120 DPI Q55, `low` 200 DPI Q80).
 - **Changement de langue en direct FR / EN / AR (RTL)** : application instantanée dès la sélection dans *Paramètres* (`appStore.applyLanguage`) et traduction étendue dans *Catalogue*, *Accueil*, *Navigation* et *Paramètres*.

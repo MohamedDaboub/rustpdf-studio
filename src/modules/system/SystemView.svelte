@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { appStore } from '$lib/stores/app.svelte';
+  import { tr } from '$lib/stores/i18n';
   import { api, formatBackendError, type SystemHardwareInfo } from '$lib/services/tauri';
   import {
     Cpu,
@@ -146,7 +147,7 @@
 <div class="sys-page animate-enter">
   <header class="sys-head">
     <div>
-      <h1>Système & Matériel PC</h1>
+      <h1>{tr(appStore.language, 'systemPc')}</h1>
       <p class="sys-sub">
         {#if hw}
           {hw.hostname} ({hw.currentUser}) · {hw.osName}{hw.osBuild ? ` · ${hw.osBuild}` : ''} · {hw.processCount} processus · Allumé depuis {formatUptime(hw.uptimeSec)}
@@ -163,17 +164,17 @@
         title="Activer ou suspendre la télémétrie matérielle en direct"
       >
         <span class="live-dot" class:paused={!liveActive}></span>
-        {liveActive ? 'Temps réel actif (1,5s)' : 'Temps réel en pause'}
+        {liveActive ? tr(appStore.language, 'liveActive') : tr(appStore.language, 'livePaused')}
       </button>
       <button type="button" class="btn btn-secondary" disabled={!hw} onclick={copyReport}>
         {#if copied}
           <Check size={14} /> Copié !
         {:else}
-          <Copy size={14} /> Copier la configuration
+          <Copy size={14} /> {tr(appStore.language, 'copyConfig')}
         {/if}
       </button>
       <button type="button" class="btn btn-primary" disabled={loading} onclick={() => refresh(false)}>
-        <RefreshCw size={14} /> {loading ? 'Actualisation...' : 'Actualiser'}
+        <RefreshCw size={14} /> {loading ? tr(appStore.language, 'processing') : tr(appStore.language, 'refresh')}
       </button>
     </div>
   </header>

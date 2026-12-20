@@ -33,6 +33,7 @@
   let installingAppUpdate = $state(false);
   let checkingEngineUpdates = $state(false);
   let busyEngineId = $state<string | null>(null);
+  let confirmUninstallEngine = $state<{ id: string; name: string; sizeMb?: number | null } | null>(null);
   let detectReport = $state<EngineAutoDetectReport | null>(null);
   let uninstallingApp = $state(false);
   let confirmUninstall = $state(false);
@@ -114,6 +115,30 @@
     for (const eng of targets) {
       await installOrUpgradeEngine(eng.id, true);
     }
+  }
+
+  async function executeUninstallEngine() {
+    if (!confirmUninstallEngine) return;
+    const { id, name } = confirmUninstallEngine;
+    confirmUninstallEngine = null;
+    busyEngineId = id;
+    try {
+      const res = await api.uninstallExternalEngine(id);
+      appStore.settings = await api.getSettings();
+      if (draft && appStore.settings) draft = { ...appStore.settings };
+      await appStore.refreshDiagnostics();
+      appStore.notify('success', `${name} désinstallé`, res.message);
+    } catch (err) {
+      appStore.notify('error', `Désinstallation ${name} échouée`, formatBackendError(err));
+    } finally {
+      busyEngineId = null;
+    }
+  }
+
+  function fmtEngineSize(mb?: number | null): string | null {
+    if (mb == null || mb <= 0) return null;
+    if (mb >= 1024) return `${(mb / 1024).toFixed(2)} Go`;
+    return `${mb.toFixed(1)} Mo`;
   }
 
   async function installOrUpgradeEngine(engineId: string, upgrade: boolean) {
@@ -230,7 +255,7 @@
     </div>
     <div class="head-actions">
       <button type="button" class="btn btn-secondary" onclick={() => appStore.refreshDiagnostics()}>
-        <RefreshCw size={15} /> Actualiser le diagnostic
+        <RefreshCw size={15} /> {tr(appStore.language, 'refreshDiag')}
       </button>
       <button type="button" class="btn btn-primary" disabled={saving || !draft} onclick={save}>
         <Save size={15} /> {saving ? tr(appStore.language, 'saving') : tr(appStore.language, 'save')}
@@ -414,7 +439,7 @@
       <section class="panel card-sec span-full">
         <div class="sec-head-row">
           <div>
-            <h2>Mises à jour de l’application (GitHub Releases)</h2>
+            <h2>{tr(appStore.language, 'updatesTitle')}</h2>
             <p class="sec-note">
               Détecte automatiquement les nouvelles versions et correctifs publiés sur GitHub Releases.
             </p>
@@ -519,7 +544,7 @@
     <section class="panel card-sec diag-section">
       <div class="diag-head">
         <div>
-          <h2>Diagnostic Système</h2>
+          <h2>{tr(appStore.language, 'diagTitle')}</h2>
           <p class="sec-note">
             RustPDF Studio v{d.appVersion} · {d.osName}/{d.arch} · {d.rustEdition}
           </p>
@@ -532,7 +557,7 @@
             onclick={refreshEngineUpdates}
           >
             <ArrowUpCircle size={14} />
-            {checkingEngineUpdates ? 'Scan mises à jour...' : 'Vérifier mises à jour moteurs'}
+            {checkingEngineUpdates ? tr(appStore.language, 'processing') : tr(appStore.language, 'checkEngineUpdates')}
           </button>
           <button
             type="button"
@@ -541,10 +566,10 @@
             onclick={upgradeAllDetectedEngines}
           >
             <RefreshCw size={14} />
-            {busyEngineId ? 'Mise à jour...' : 'Tout mettre à jour'}
+            {busyEngineId ? tr(appStore.language, 'processing') : tr(appStore.language, 'updateAllEngines')}
           </button>
           <button type="button" class="btn btn-secondary" disabled={cleaning} onclick={cleanTemp}>
-            <Trash2 size={14} /> {cleaning ? 'Nettoyage...' : 'Nettoyer le dossier temporaire'}
+            <Trash2 size={14} /> {cleaning ? tr(appStore.language, 'processing') : tr(appStore.language, 'cleanTemp')}
           </button>
         </div>
       </div>
@@ -578,7 +603,7 @@
         </ul>
       </div>
 
-      <h3>Moteurs externes détectés</h3>
+      <h3>{tr(appStore.language, 'extEnginesTitle')}</h3>
       <div class="engines-list">
         {#each d.engines as eng}
           <div class="engine-row">
@@ -592,6 +617,11 @@
                 <strong>{eng.name}</strong>
                 {#if eng.isOptional}
                   <span class="badge badge-planned">Optionnel (Rust natif OK)</span>
+                {/if}
+                {#if eng.available && fmtEngineSize(eng.sizeMb)}
+                  <span class="badge badge-planned tabular-nums">
+                    <HardDrive size={11} /> {fmtEngineSize(eng.sizeMb)}
+                  </span>
                 {/if}
                 {#if eng.updateAvailable}
                   <span class="badge badge-missing">MàJ dispo : {eng.updateAvailable}</span>
@@ -615,7 +645,7 @@
                   onclick={() => installOrUpgradeEngine(eng.id, false)}
                 >
                   <Download size={13} />
-                  {busyEngineId === eng.id ? 'Installation système...' : 'Installer sur le PC'}
+                  {busyEngineId === eng.id ? tr(appStore.language, 'processing') : tr(appStore.language, 'installOnPc')}
                 </button>
               {:else if eng.available && eng.installMethod !== 'manual'}
                 <button
@@ -627,20 +657,52 @@
                 >
                   <ArrowUpCircle size={13} />
                   {busyEngineId === eng.id
-                    ? 'Mise à jour système...'
+                    ? tr(appStore.language, 'processing')
                     : eng.updateAvailable
-                      ? `Mettre à jour (${eng.updateAvailable})`
-                      : 'Mettre à niveau / Réinstaller'}
+                      ? `${tr(appStore.language, 'updateBtn')} (${eng.updateAvailable})`
+                      : tr(appStore.language, 'updateBtn')}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-xs danger-eng-btn"
+                  disabled={busyEngineId !== null}
+                  onclick={() =>
+                    (confirmUninstallEngine = { id: eng.id, name: eng.name, sizeMb: eng.sizeMb })}
+                  title="Désinstaller ce moteur externe du PC"
+                >
+                  <Trash2 size={13} /> {tr(appStore.language, 'uninstallBtn')}
                 </button>
               {/if}
               <span class="badge {eng.available ? 'badge-ready' : 'badge-missing'}">
-                {eng.available ? 'Détecté' : 'Absent'}
+                {eng.available ? tr(appStore.language, 'detected') : tr(appStore.language, 'missing')}
               </span>
             </div>
           </div>
         {/each}
       </div>
     </section>
+  {/if}
+
+  {#if confirmUninstallEngine}
+    <div class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Confirmer désinstallation moteur">
+      <div class="modal-card panel">
+        <h3>Désinstaller « {confirmUninstallEngine.name} » ?</h3>
+        <p class="sec-note">
+          {#if fmtEngineSize(confirmUninstallEngine.sizeMb)}
+            Espace estimé libéré : <strong>{fmtEngineSize(confirmUninstallEngine.sizeMb)}</strong>.
+          {/if}
+          Avertissement : les outils qui dépendent de ce moteur ne fonctionneront plus jusqu’à sa réinstallation.
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" onclick={() => (confirmUninstallEngine = null)}>
+            Non, annuler
+          </button>
+          <button type="button" class="btn btn-primary danger-solid" onclick={executeUninstallEngine}>
+            Oui, désinstaller
+          </button>
+        </div>
+      </div>
+    </div>
   {/if}
 </div>
 
@@ -934,5 +996,41 @@
     .diag-stats {
       grid-template-columns: 1fr;
     }
+  }
+
+  .danger-eng-btn:hover {
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+  .danger-solid {
+    background: #dc2626;
+    border-color: #dc2626;
+  }
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 9500;
+    background: rgba(15, 23, 42, 0.58);
+    backdrop-filter: blur(4px);
+    display: grid;
+    place-items: center;
+    padding: 16px;
+  }
+  .modal-card {
+    max-width: 440px;
+    width: 100%;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .modal-card h3 {
+    margin: 0;
+    font-size: 15.5px;
+  }
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
   }
 </style>

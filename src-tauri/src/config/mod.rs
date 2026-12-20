@@ -106,6 +106,7 @@ pub struct EngineProbe {
     pub available: bool,
     pub path: Option<String>,
     pub version: Option<String>,
+    pub size_mb: Option<f64>,
     pub update_available: Option<String>,
     pub install_method: String,
     pub is_optional: bool,
@@ -424,6 +425,79 @@ pub fn probe_engines_with_updates(
         .collect()
 }
 
+fn bounded_dir_bytes(path: &Path, depth: u8, remaining: &mut usize) -> u64 {
+    if depth > 4 || *remaining == 0 || !path.is_dir() {
+        return 0;
+    }
+    let mut sum = 0u64;
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return 0;
+    };
+    for ent in entries.flatten() {
+        if *remaining == 0 {
+            break;
+        }
+        *remaining -= 1;
+        let p = ent.path();
+        if let Ok(meta) = ent.metadata() {
+            if meta.is_file() {
+                sum = sum.saturating_add(meta.len());
+            } else if meta.is_dir() {
+                sum = sum.saturating_add(bounded_dir_bytes(&p, depth + 1, remaining));
+            }
+        }
+    }
+    sum
+}
+
+fn measure_engine_size_mb(bin_path: &Path, spec: &EngineSpec) -> Option<f64> {
+    let lower = bin_path.to_string_lossy().to_ascii_lowercase();
+    let target_dir: Option<PathBuf> = if let Some(idx) = lower.find("\\scoop\\shims\\") {
+        let scoop_root = &bin_path.to_string_lossy()[..idx];
+        let pkg = spec.scoop_pkg.unwrap_or(spec.id);
+        let candidate = PathBuf::from(scoop_root)
+            .join("scoop")
+            .join("apps")
+            .join(pkg)
+            .join("current");
+        if candidate.is_dir() {
+            Some(candidate)
+        } else {
+            None
+        }
+    } else if let Some(parent) = bin_path.parent() {
+        let p_name = parent
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if p_name == "bin" || p_name == "program" || p_name == "miktex" {
+            parent
+                .parent()
+                .filter(|g| g.is_dir() && !lower.contains("\\windows\\system32"))
+                .map(|g| g.to_path_buf())
+        } else if !lower.contains("\\windows\\system32") && !lower.contains("\\.cargo\\bin") {
+            Some(parent.to_path_buf())
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    let bytes = if let Some(dir) = target_dir {
+        let mut budget = 3000usize;
+        bounded_dir_bytes(&dir, 0, &mut budget)
+    } else {
+        std::fs::metadata(bin_path).map(|m| m.len()).unwrap_or(0)
+    };
+    if bytes == 0 {
+        None
+    } else {
+        Some(((bytes as f64 / (1024.0 * 1024.0)) * 10.0).round() / 10.0)
+    }
+}
+
 fn probe_one(
     spec: &EngineSpec,
     custom: Option<&str>,
@@ -433,6 +507,9 @@ fn probe_one(
     let version = found
         .as_deref()
         .and_then(|p| read_binary_version(p, spec.id));
+    let size_mb = found
+        .as_deref()
+        .and_then(|p| measure_engine_size_mb(p, spec));
     let install_method = if spec.winget_id.is_some() || spec.scoop_pkg.is_some() {
         "auto".to_string()
     } else if spec.cargo_pkg.is_some() {
@@ -446,6 +523,7 @@ fn probe_one(
         available: found.is_some(),
         path: found.map(|p| clean_display_path(&p)),
         version,
+        size_mb,
         update_available,
         install_method,
         is_optional: spec.is_optional,
@@ -803,6 +881,141 @@ pub async fn install_or_update_engine(
                     status: JobStatus::Failed,
                     progress: 0,
                     message: format!("Échec {} {}", action, spec.name),
+                    output_path: None,
+                    error_message: Some(err.to_string()),
+                },
+            );
+            Err(err)
+        }
+    }
+}
+
+pub async fn uninstall_engine_system(
+    engine_id: &str,
+    app: AppHandle,
+    jobs: std::sync::Arc<JobManager>,
+) -> AppResult<EngineInstallResult> {
+    let spec = ENGINE_SPECS
+        .iter()
+        .find(|s| s.id == engine_id)
+        .ok_or_else(|| AppError::Validation(format!("moteur inconnu : {engine_id}")))?;
+    let (job, _token) =
+        jobs.register_job("settings.engine", &format!("Désinstallation {}", spec.name));
+    jobs.update_progress(
+        Some(&app),
+        &job.id,
+        JobUpdate {
+            status: JobStatus::Running,
+            progress: 25,
+            message: format!("Désinstallation de {}...", spec.name),
+            output_path: None,
+            error_message: None,
+        },
+    );
+
+    let spec_id = spec.id.to_string();
+    let spec_name = spec.name.to_string();
+    let winget_id = spec.winget_id.map(str::to_string);
+    let scoop_pkg = spec.scoop_pkg.map(str::to_string);
+    let cargo_pkg = spec.cargo_pkg.map(str::to_string);
+
+    let exec_res: AppResult<(String, String)> = tokio::task::spawn_blocking(move || {
+        #[cfg(windows)]
+        {
+            if let Some(sp) = scoop_pkg {
+                if let Ok(scoop_bin) = which::which("scoop") {
+                    let mut cmd = Command::new(scoop_bin);
+                    apply_no_window(&mut cmd);
+                    cmd.args(["uninstall", &sp]);
+                    if let Ok(out) = cmd.output() {
+                        if out.status.success() {
+                            return Ok((
+                                "scoop".into(),
+                                format!("{spec_name} désinstallé via Scoop."),
+                            ));
+                        }
+                    }
+                }
+            }
+            if let Some(wid) = winget_id {
+                if let Ok(winget_bin) = which::which("winget") {
+                    let mut cmd = Command::new(winget_bin);
+                    apply_no_window(&mut cmd);
+                    cmd.args([
+                        "uninstall",
+                        "--id",
+                        &wid,
+                        "-e",
+                        "--silent",
+                        "--accept-source-agreements",
+                    ]);
+                    if let Ok(out) = cmd.output() {
+                        if out.status.success() {
+                            refresh_process_path_from_registry();
+                            return Ok((
+                                "winget".into(),
+                                format!("{spec_name} désinstallé via Winget."),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(cp) = cargo_pkg {
+            if let Ok(cargo_bin) = which::which("cargo") {
+                let mut cmd = Command::new(cargo_bin);
+                apply_no_window(&mut cmd);
+                cmd.args(["uninstall", &cp]);
+                if let Ok(out) = cmd.output() {
+                    if out.status.success() {
+                        return Ok((
+                            "cargo".into(),
+                            format!("{spec_name} désinstallé via Cargo."),
+                        ));
+                    }
+                }
+            }
+        }
+        Err(AppError::Processing(format!(
+            "Désinstallation automatique impossible pour {spec_name} ({spec_id}). Supprimez-le depuis les Paramètres Windows ou Scoop/Winget."
+        )))
+    })
+    .await
+    .map_err(|e| AppError::Processing(e.to_string()))?;
+
+    match exec_res {
+        Ok((method_used, message)) => {
+            if engine_id == "ffmpeg" {
+                crate::modules::media::invalidate_gpu_cache().await;
+            }
+            jobs.update_progress(
+                Some(&app),
+                &job.id,
+                JobUpdate {
+                    status: JobStatus::Completed,
+                    progress: 100,
+                    message: message.clone(),
+                    output_path: None,
+                    error_message: None,
+                },
+            );
+            Ok(EngineInstallResult {
+                engine_id: engine_id.to_string(),
+                action: "uninstall".into(),
+                success: true,
+                method_used,
+                message,
+                detected_path: None,
+            })
+        }
+        Err(err) => {
+            jobs.update_progress(
+                Some(&app),
+                &job.id,
+                JobUpdate {
+                    status: JobStatus::Failed,
+                    progress: 0,
+                    message: format!("Échec désinstallation {}", spec.name),
                     output_path: None,
                     error_message: Some(err.to_string()),
                 },

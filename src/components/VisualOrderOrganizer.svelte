@@ -17,6 +17,8 @@
   import { open } from '@tauri-apps/plugin-dialog';
   import { getCurrentWebview } from '@tauri-apps/api/webview';
   import { api } from '$lib/services/tauri';
+  import { appStore } from '$lib/stores/app.svelte';
+  import { tr } from '$lib/stores/i18n';
   import {
     ArrowLeft,
     ArrowRight,
@@ -104,6 +106,15 @@
     onchanged?.(files, nextItems);
   }
 
+  function bodyPortal(node: HTMLElement) {
+    document.body.appendChild(node);
+    return {
+      destroy() {
+        node.remove();
+      },
+    };
+  }
+
   function normPath(p: string): string {
     return p.replace(/^\\\\\?\\/, '').replace(/\\/g, '/').toLowerCase();
   }
@@ -153,16 +164,31 @@
       }
     } else {
       for (const p of pathsToLoad) {
+        const key = normPath(p);
         try {
           const mi = await api.mediaProbe(p);
           const vStream = mi.streams.find((s) => s.codecType === 'video');
+          const aStream = mi.streams.find((s) => s.codecType === 'audio');
           const resTxt = vStream?.width && vStream?.height ? `${vStream.width}×${vStream.height}` : '';
-          const key = normPath(p);
+          const codecTxt = aStream?.codecName ? aStream.codecName.toUpperCase() : '';
+          const detail =
+            mode === 'video'
+              ? `${mi.durationSec.toFixed(1)}s${resTxt ? ` · ${resTxt}` : ''}`
+              : `${mi.durationSec.toFixed(1)}s${codecTxt ? ` · ${codecTxt}` : ''}`;
+          let thumbUrl: string | undefined;
+          if (mode === 'video') {
+            try {
+              thumbUrl = await api.mediaVideoThumbnail(p);
+            } catch {
+              thumbUrl = undefined;
+            }
+          }
           items = items.map((it) =>
             normPath(it.path) === key
               ? {
                   ...it,
-                  detail: `${mi.durationSec.toFixed(1)}s${resTxt ? ` · ${resTxt}` : ''}`,
+                  detail,
+                  ...(thumbUrl ? { thumbUrl } : {}),
                 }
               : it
           );
@@ -366,7 +392,7 @@
       </span>
       <strong class="drop-title">{label}</strong>
       <span class="hint">
-        Glissez ou parcourez · Glissez les cartes ci-dessous pour réorganiser l'ordre (ex: 1 → 10)
+        {tr(appStore.language, 'dragHint')}
       </span>
       <div class="ext-pills">
         {#each extensions.slice(0, 8) as ext}
@@ -379,29 +405,29 @@
   {#if items.length > 0}
     <div class="org-toolbar">
       <div class="tb-left">
-        <span class="count-pill tabular-nums">{items.length} élément(s)</span>
+        <span class="count-pill tabular-nums">{items.length} {tr(appStore.language, 'itemCount')}</span>
         <label class="auto-sort-toggle">
           <input type="checkbox" bind:checked={autoNaturalSort} />
-          <span>Tri auto 1→10 à l'ajout</span>
+          <span>{tr(appStore.language, 'autoSortLabel')}</span>
         </label>
       </div>
       <div class="tb-actions">
         <button type="button" class="btn btn-secondary btn-xs" onclick={sortNatural}>
-          <ArrowUpDown size={13} /> Trier 1 → 10
+          <ArrowUpDown size={13} /> {tr(appStore.language, 'sortNatural')}
         </button>
         <button type="button" class="btn btn-secondary btn-xs" onclick={sortAlpha}>
           A → Z
         </button>
         <button type="button" class="btn btn-secondary btn-xs" onclick={reverseOrder}>
-          Inverser
+          {tr(appStore.language, 'reverse')}
         </button>
         {#if allowLabelEdit}
           <button type="button" class="btn btn-secondary btn-xs" onclick={autoNumberLabels}>
-            <Sparkles size={13} /> Nommer Page 1..N
+            <Sparkles size={13} /> {tr(appStore.language, 'autoLabel')}
           </button>
         {/if}
         <button type="button" class="btn btn-secondary btn-xs danger-txt" onclick={clearAll}>
-          Tout vider
+          {tr(appStore.language, 'clearAll')}
         </button>
       </div>
     </div>
@@ -628,8 +654,9 @@
   {/if}
   {#if pointerDragging && dragIndex !== null && items[dragIndex]}
     <div
-      class="drag-ghost"
-      style="left: {ghostX + 14}px; top: {ghostY + 14}px;"
+      use:bodyPortal
+      class="drag-ghost-portal"
+      style="left: {ghostX}px; top: {ghostY}px;"
     >
       <span class="ghost-idx">#{dragIndex + 1}</span>
       <span>{items[dragIndex].label || items[dragIndex].fileName}</span>
@@ -641,27 +668,29 @@
 </div>
 
 <style>
-  .drag-ghost {
+  :global(.drag-ghost-portal) {
     position: fixed;
-    z-index: 9999;
+    z-index: 99999;
     pointer-events: none;
+    transform: translate(-50%, -125%);
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 12px;
+    padding: 7px 12px;
     border-radius: 999px;
-    background: var(--accent);
+    background: var(--accent, #e85d3f);
     color: #fff;
     font-size: 12.5px;
     font-weight: 600;
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    white-space: nowrap;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
   }
-  .ghost-idx {
+  :global(.drag-ghost-portal .ghost-idx) {
     padding: 1px 6px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.22);
   }
-  .ghost-arrow {
+  :global(.drag-ghost-portal .ghost-arrow) {
     font-weight: 700;
   }
   :global(.org-card) {

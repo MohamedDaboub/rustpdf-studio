@@ -3,6 +3,8 @@
   import { open } from '@tauri-apps/plugin-dialog';
   import { getCurrentWebview } from '@tauri-apps/api/webview';
   import { ArrowUp, ArrowDown, Trash2, FileUp } from 'lucide-svelte';
+  import { appStore } from '$lib/stores/app.svelte';
+  import { tr } from '$lib/stores/i18n';
 
   let {
     files = $bindable<string[]>([]),
@@ -19,6 +21,70 @@
   } = $props();
 
   let dragging = $state(false);
+  let dragIdx = $state<number | null>(null);
+  let dragOverIdx = $state<number | null>(null);
+  let pointerDragging = $state(false);
+  let ghostX = $state(0);
+  let ghostY = $state(0);
+
+  function bodyPortal(node: HTMLElement) {
+    document.body.appendChild(node);
+    return {
+      destroy() {
+        node.remove();
+      },
+    };
+  }
+
+  function startRowDrag(e: PointerEvent, idx: number) {
+    if (!multiple || files.length < 2 || e.button !== 0) return;
+    if ((e.target as HTMLElement | null)?.closest('button')) return;
+    dragIdx = idx;
+    dragOverIdx = idx;
+    const sx = e.clientX;
+    const sy = e.clientY;
+    ghostX = sx;
+    ghostY = sy;
+    pointerDragging = false;
+
+    const onMove = (ev: PointerEvent) => {
+      if (!pointerDragging && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 5) {
+        pointerDragging = true;
+      }
+      if (!pointerDragging) return;
+      ev.preventDefault();
+      ghostX = ev.clientX;
+      ghostY = ev.clientY;
+      const hit = document
+        .elementsFromPoint(ev.clientX, ev.clientY)
+        .find((el) => el instanceof HTMLElement && el.dataset.fplIndex !== undefined) as
+        | HTMLElement
+        | undefined;
+      if (hit && hit.dataset.fplIndex !== undefined) {
+        dragOverIdx = Number(hit.dataset.fplIndex);
+      }
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      if (pointerDragging && dragIdx !== null && dragOverIdx !== null && dragIdx !== dragOverIdx) {
+        const copy = [...files];
+        const [moved] = copy.splice(dragIdx, 1);
+        copy.splice(dragOverIdx, 0, moved);
+        files = copy;
+        onchanged?.(files);
+      }
+      pointerDragging = false;
+      dragIdx = null;
+      dragOverIdx = null;
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  }
 
   onMount(() => {
     let unlisten: (() => void) | null = null;
@@ -88,7 +154,7 @@
       <FileUp size={24} />
     </span>
     <strong class="drop-title">{label}</strong>
-    <span class="hint">ou cliquez pour parcourir votre ordinateur</span>
+    <span class="hint">{tr(appStore.language, 'dropOrBrowse')}</span>
     <div class="ext-pills">
       {#each extensions.slice(0, 8) as ext}
         <span class="ext-pill">{ext.toUpperCase()}</span>
@@ -99,7 +165,13 @@
   {#if files.length > 0}
     <ul class="file-list">
       {#each files as f, i (f + i)}
-        <li class="file-row">
+        <li
+          class="file-row"
+          class:is-dragging={pointerDragging && dragIdx === i}
+          class:drag-over={pointerDragging && dragOverIdx === i && dragIdx !== i}
+          data-fpl-index={i}
+          onpointerdown={(e) => startRowDrag(e, i)}
+        >
           <span class="file-idx tabular-nums">{i + 1}</span>
           <div class="file-info">
             <span class="file-name">{baseName(f)}</span>
@@ -120,9 +192,29 @@
       {/each}
     </ul>
   {/if}
+
+  {#if pointerDragging && dragIdx !== null && files[dragIdx]}
+    <div use:bodyPortal class="drag-ghost-portal" style="left: {ghostX}px; top: {ghostY}px;">
+      <span class="ghost-idx">#{dragIdx + 1}</span>
+      <span>{baseName(files[dragIdx])}</span>
+      {#if dragOverIdx !== null && dragOverIdx !== dragIdx}
+        <span class="ghost-arrow">→ #{dragOverIdx + 1}</span>
+      {/if}
+    </div>
+  {/if}
 </div>
 
 <style>
+  :global(.file-row) {
+    user-select: none;
+  }
+  :global(.file-row.is-dragging) {
+    opacity: 0.4;
+  }
+  :global(.file-row.drag-over) {
+    border-color: var(--accent) !important;
+    background: var(--accent-soft) !important;
+  }
   .picker-wrap {
     display: flex;
     flex-direction: column;

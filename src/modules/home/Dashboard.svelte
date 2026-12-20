@@ -91,15 +91,15 @@
       <div class="hero-quick-links">
         <button type="button" class="hero-chip" onclick={() => appStore.openTool('merge.studio')}>
           <Layers size={14} />
-          <span>Fusion & Assemblage (1→10)</span>
+          <span>{tr(appStore.language, 'fusionStudio')}</span>
         </button>
         <button type="button" class="hero-chip" onclick={() => appStore.openTool('storage.zip_extract')}>
           <FolderArchive size={14} />
-          <span>Dézippeur Économe SSD</span>
+          <span>{tr(appStore.language, 'zipExtract')}</span>
         </button>
         <button type="button" class="hero-chip" onclick={() => appStore.navigate('system')}>
           <Cpu size={14} />
-          <span>Système & Matériel PC</span>
+          <span>{tr(appStore.language, 'systemPc')}</span>
         </button>
       </div>
     </div>
@@ -109,27 +109,27 @@
       <div class="quick-actions">
         <button type="button" class="quick-btn" onclick={() => appStore.openTool('video.compress')}>
           <Film size={16} />
-          <span>Compresser une Vidéo (GPU)</span>
+          <span>{tr(appStore.language, 'compressVideoGpu')}</span>
         </button>
         <button type="button" class="quick-btn" onclick={() => appStore.openTool('audio.convert')}>
           <AudioLines size={16} />
-          <span>Convertir un Audio</span>
+          <span>{tr(appStore.language, 'convertAudio')}</span>
         </button>
         <button type="button" class="quick-btn" onclick={() => appStore.openTool('pdf.compress')}>
           <FileText size={16} />
-          <span>Compresser un PDF</span>
+          <span>{tr(appStore.language, 'compressPdf')}</span>
         </button>
         <button type="button" class="quick-btn" onclick={() => appStore.openTool('batch.queue')}>
           <Layers size={16} />
-          <span>Traitement par lots (Batch)</span>
+          <span>{tr(appStore.language, 'batch')}</span>
         </button>
         <button type="button" class="quick-btn" onclick={() => appStore.openTool('storage.zip_extract')}>
           <FolderArchive size={16} />
-          <span>Dézippeur Économe SSD</span>
+          <span>{tr(appStore.language, 'zipExtract')}</span>
         </button>
         <button type="button" class="quick-btn" onclick={() => appStore.navigate('system')}>
           <Cpu size={16} />
-          <span>Système & Matériel PC</span>
+          <span>{tr(appStore.language, 'systemPc')}</span>
         </button>
       </div>
     </div>
@@ -140,10 +140,10 @@
     <div class="onboarding-head">
       <div class="onboarding-title">
         <HelpCircle size={16} />
-        <span>Comment fonctionne RustPDF Studio ? (En 3 étapes)</span>
+        <span>{tr(appStore.language, 'howItWorks')}</span>
       </div>
       <button type="button" class="link-btn" onclick={() => (showGuide = !showGuide)}>
-        {showGuide ? 'Masquer le guide' : 'Afficher le guide'}
+        {showGuide ? tr(appStore.language, 'hideGuide') : tr(appStore.language, 'showGuide')}
       </button>
     </div>
     {#if showGuide}

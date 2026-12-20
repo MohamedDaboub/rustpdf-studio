@@ -63,6 +63,7 @@
   let lastAfterBytes = $state(0);
   let mediaInfo = $state<MediaInfo | null>(null);
   let mediaInfoMap = $state<Record<string, MediaInfo>>({});
+  let videoThumb = $state<string | null>(null);
   let gpuCaps = $state<GpuMediaCapabilities | null>(null);
   let replaceOriginal = $state(false);
   let skipIfLarger = $state(true);
@@ -668,8 +669,21 @@
     if (!next.length) {
       mediaInfo = null;
       mediaInfoMap = {};
+      videoThumb = null;
       perVideoConfig = {};
       return;
+    }
+    if (!isAudioTool && next.length > 0) {
+      api
+        .mediaVideoThumbnail(next[0])
+        .then((u) => {
+          if (files[0] === next[0]) videoThumb = u;
+        })
+        .catch(() => {
+          if (files[0] === next[0]) videoThumb = null;
+        });
+    } else {
+      videoThumb = null;
     }
 
     const tpl = snapshotGlobalVideoConfig();
@@ -990,8 +1004,8 @@
         bind:files
         multiple={!isAudioTool || effectiveAudioOp === 'merge'}
         extensions={isAudioTool
-          ? ['mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac', 'opus', 'mp4', 'mkv']
-          : ['mp4', 'mkv', 'mov', 'webm', 'avi', 'm4v']}
+          ? ['mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac', 'opus', 'wma', 'aiff', 'mp4', 'mkv', 'mov', 'webm']
+          : ['mp4', 'mkv', 'mov', 'webm', 'avi', 'm4v', 'flv', 'wmv', 'ts']}
         label={isAudioTool
           ? effectiveAudioOp === 'merge'
             ? 'Glissez vos fichiers audio à fusionner'
@@ -1002,7 +1016,11 @@
 
       {#if mediaInfo && files.length === 1}
         <div class="probe-box">
-          <Info size={15} />
+          {#if videoThumb && !isAudioTool}
+            <img class="probe-thumb" src={videoThumb} alt={mediaInfo.fileName} />
+          {:else}
+            <Info size={15} />
+          {/if}
           <div class="probe-text">
             <strong>{mediaInfo.fileName}</strong> · <span class="tabular-nums">{fmtBytes(mediaInfo.fileSize)}</span> ·
             <span class="tabular-nums">{mediaInfo.durationSec.toFixed(1)}s</span> ·
@@ -1627,8 +1645,12 @@
   }
   .wb-card { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
   .probe-box {
-    display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+    display: flex; align-items: center; gap: 12px; padding: 10px 12px;
     border-radius: var(--radius-sm); background: var(--bg-elevated); font-size: 12.5px;
+  }
+  .probe-thumb {
+    width: 112px; height: 64px; object-fit: cover; border-radius: 6px;
+    border: 1px solid var(--border-subtle); flex-shrink: 0; background: #000;
   }
   .probe-text { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .stream-pill {

@@ -9,8 +9,8 @@ pub mod projects;
 
 use crate::config::{
     auto_detect_engines_via_terminal, collect_diagnostics, install_or_update_engine,
-    probe_engines_with_updates, scan_engine_updates, AppSettings, EngineAutoDetectReport,
-    EngineInstallResult, SystemDiagnostics,
+    probe_engines_with_updates, scan_engine_updates, uninstall_engine_system, AppSettings,
+    EngineAutoDetectReport, EngineInstallResult, SystemDiagnostics,
 };
 use crate::database::{ProjectSummary, RecentFile, ToolUsageStat};
 use crate::errors::{AppError, AppResult};
@@ -279,6 +279,28 @@ pub async fn install_external_engine(
         *state.settings.write().expect("settings lock poisoned") = updated;
     }
 
+    Ok(res)
+}
+
+#[tauri::command]
+pub async fn uninstall_external_engine(
+    engine_id: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<EngineInstallResult> {
+    let jobs = state.jobs.clone();
+    let res = uninstall_engine_system(&engine_id, app, jobs).await?;
+    let mut updated = state.current_settings();
+    match engine_id.as_str() {
+        "ffmpeg" => updated.ffmpeg_path = None,
+        "libreoffice" => updated.libreoffice_path = None,
+        "tectonic" => updated.tectonic_path = None,
+        "tesseract" => updated.tesseract_path = None,
+        "ghostscript" => updated.ghostscript_path = None,
+        _ => {}
+    }
+    let _ = state.db.save_settings(&updated);
+    *state.settings.write().expect("settings lock poisoned") = updated;
     Ok(res)
 }
 
