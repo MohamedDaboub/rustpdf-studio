@@ -37,6 +37,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_text_direction() -> String {
+    "auto".to_string()
+}
+
 /// Persisted user preferences for RustPDF Studio.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,6 +66,8 @@ pub struct AppSettings {
     pub update_repo: String,
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
+    #[serde(default = "default_text_direction")]
+    pub text_direction: String,
 }
 
 impl AppSettings {
@@ -86,6 +92,7 @@ impl AppSettings {
             update_channel: default_update_channel(),
             update_repo: default_update_repo(),
             auto_check_updates: true,
+            text_direction: default_text_direction(),
         }
     }
 }

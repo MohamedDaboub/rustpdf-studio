@@ -35,6 +35,7 @@ export interface ToastMessage {
 class AppStore {
   theme = $state<'dark' | 'light'>('dark');
   language = $state<'fr' | 'en' | 'ar'>('fr');
+  textDirection = $state<'auto' | 'rtl' | 'ltr'>('auto');
   activeSection = $state<NavSection>('home');
   activeToolId = $state<string | null>(null);
   activeToolDescriptor = $state<ToolModuleDescriptor | null>(null);
@@ -66,6 +67,7 @@ class AppStore {
       ]);
       this.settings = settings;
       this.applyTheme(settings.theme === 'light' ? 'light' : 'dark');
+      this.applyTextDirection(settings.textDirection ?? 'auto', false);
       this.applyLanguage(settings.language);
       this.dashboard = summary;
       this.modules = summary.modules;
@@ -99,28 +101,82 @@ class AppStore {
     }
   }
 
+  private syncDocumentDir() {
+    const dir =
+      this.textDirection === 'auto'
+        ? this.language === 'ar'
+          ? 'rtl'
+          : 'ltr'
+        : this.textDirection;
+    document.documentElement.dir = dir;
+    try {
+      localStorage.setItem('rustpdf.dir', this.textDirection);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
   applyTheme(next: 'dark' | 'light') {
     this.theme = next;
     document.documentElement.setAttribute('data-theme', next);
+    try {
+      localStorage.setItem('rustpdf.theme', next);
+    } catch {
+      // Ignore storage errors
+    }
   }
 
   applyLanguage(raw: string) {
     const next: 'fr' | 'en' | 'ar' = raw === 'en' ? 'en' : raw === 'ar' ? 'ar' : 'fr';
     this.language = next;
     document.documentElement.lang = next;
-    document.documentElement.dir = next === 'ar' ? 'rtl' : 'ltr';
+    try {
+      localStorage.setItem('rustpdf.lang', next);
+    } catch {
+      // Ignore storage errors
+    }
+    this.syncDocumentDir();
+  }
+
+  applyTextDirection(raw: string, sync = true) {
+    const next: 'auto' | 'rtl' | 'ltr' =
+      raw === 'rtl' ? 'rtl' : raw === 'ltr' ? 'ltr' : 'auto';
+    this.textDirection = next;
+    if (sync) {
+      this.syncDocumentDir();
+    }
+  }
+
+  async updateAppearance(patch: {
+    theme?: 'dark' | 'light';
+    language?: 'fr' | 'en' | 'ar';
+    textDirection?: 'auto' | 'rtl' | 'ltr';
+  }) {
+    if (patch.theme) this.applyTheme(patch.theme);
+    if (patch.textDirection) this.applyTextDirection(patch.textDirection, false);
+    if (patch.language) this.applyLanguage(patch.language);
+    else this.syncDocumentDir();
+
+    if (this.settings) {
+      const merged: AppSettings = {
+        ...this.settings,
+        theme: this.theme,
+        language: this.language,
+        textDirection: this.textDirection,
+      };
+      this.settings = merged;
+      try {
+        const saved = await api.saveSettings(merged);
+        this.settings = saved;
+      } catch (err) {
+        this.notify('error', 'Échec sauvegarde apparence', formatBackendError(err));
+      }
+    }
   }
 
   async toggleTheme() {
     const next = this.theme === 'dark' ? 'light' : 'dark';
-    this.applyTheme(next);
-    if (this.settings) {
-      try {
-        this.settings = await api.saveSettings({ ...this.settings, theme: next });
-      } catch (err) {
-        this.notify('error', 'Échec sauvegarde thème', formatBackendError(err));
-      }
-    }
+    await this.updateAppearance({ theme: next });
   }
 
   navigate(section: NavSection) {
@@ -195,6 +251,7 @@ class AppStore {
     const saved = await api.saveSettings(next);
     this.settings = saved;
     this.applyTheme(saved.theme === 'light' ? 'light' : 'dark');
+    this.applyTextDirection(saved.textDirection ?? 'auto', false);
     this.applyLanguage(saved.language);
     await this.refreshDashboard();
     await this.refreshDiagnostics();

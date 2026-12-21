@@ -226,6 +226,7 @@ export interface AppSettings {
   updateChannel?: 'stable' | 'nightly' | string;
   updateRepo?: string;
   autoCheckUpdates?: boolean;
+  textDirection?: string;
 }
 
 export interface EngineProbe {

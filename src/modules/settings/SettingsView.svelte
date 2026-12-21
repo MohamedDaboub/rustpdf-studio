@@ -47,7 +47,10 @@
       updateRepo: 'MohamedDaboub/rustpdf-studio',
       autoCheckUpdates: true,
       ghostscriptPath: null,
+      textDirection: 'auto',
       ...appStore.settings,
+      theme: appStore.theme,
+      language: appStore.language,
     };
     await appStore.refreshDiagnostics();
   });
@@ -270,46 +273,81 @@
         <h2>{tr(appStore.language, 'appearance')}</h2>
         <div class="form-grid">
           <label class="field">
-            <span>Thème de l’interface</span>
-            <select class="select" bind:value={draft.theme}>
-              <option value="dark">Sombre (Darkroom)</option>
-              <option value="light">Clair (Archival Paper)</option>
+            <span>{tr(appStore.language, 'themeLabel')}</span>
+            <select
+              class="select"
+              bind:value={draft.theme}
+              onchange={() => {
+                if (draft) {
+                  void appStore.updateAppearance({
+                    theme: draft.theme === 'light' ? 'light' : 'dark',
+                  });
+                }
+              }}
+            >
+              <option value="dark">{tr(appStore.language, 'themeDark')}</option>
+              <option value="light">{tr(appStore.language, 'themeLight')}</option>
             </select>
           </label>
 
           <label class="field">
-            <span>Langue / Language / اللغة</span>
+            <span>{tr(appStore.language, 'langLabel')}</span>
             <select
               class="select"
               bind:value={draft.language}
               onchange={() => {
                 if (draft) {
-                  appStore.applyLanguage(draft.language);
+                  const nextLang =
+                    draft.language === 'en' ? 'en' : draft.language === 'ar' ? 'ar' : 'fr';
+                  void appStore.updateAppearance({ language: nextLang });
                 }
               }}
             >
               <option value="fr">Français</option>
               <option value="en">English</option>
-              <option value="ar">العربية (RTL)</option>
+              <option value="ar">العربية</option>
             </select>
           </label>
 
           <label class="field span-2">
-            <span>Dossier de sortie par défaut</span>
+            <span>{tr(appStore.language, 'dirLabel')}</span>
+            <select
+              class="select"
+              bind:value={draft.textDirection}
+              onchange={() => {
+                if (draft) {
+                  const nextDir =
+                    draft.textDirection === 'rtl'
+                      ? 'rtl'
+                      : draft.textDirection === 'ltr'
+                        ? 'ltr'
+                        : 'auto';
+                  void appStore.updateAppearance({ textDirection: nextDir });
+                }
+              }}
+            >
+              <option value="auto">{tr(appStore.language, 'dirAuto')}</option>
+              <option value="ltr">{tr(appStore.language, 'dirLtr')}</option>
+              <option value="rtl">{tr(appStore.language, 'dirRtl')}</option>
+            </select>
+          </label>
+
+          <label class="field span-2">
+            <span>{tr(appStore.language, 'outputDirLabel')}</span>
             <div class="input-with-btn">
               <input class="input" type="text" bind:value={draft.outputDir} />
               <button type="button" class="btn btn-secondary" onclick={() => pickFolder('outputDir')}>
-                <FolderOpen size={14} /> Parcourir
+                <FolderOpen size={14} /> {tr(appStore.language, 'browse')}
               </button>
             </div>
           </label>
 
           <label class="field span-2">
-            <span>Dossier temporaire isolé</span>
+            <span>{tr(appStore.language, 'tempDirLabel')}</span>
             <div class="input-with-btn">
               <input class="input" type="text" bind:value={draft.tempDir} />
               <button type="button" class="btn btn-secondary" onclick={() => pickFolder('tempDir')}>
-                <FolderOpen size={14} /> Parcourir
+                <FolderOpen size={14} /> {tr(appStore.language, 'browse')}
               </button>
             </div>
           </label>

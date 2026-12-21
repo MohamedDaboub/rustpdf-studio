@@ -14,7 +14,7 @@ use tauri::AppHandle;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
-pub const APP_DISPLAY_VERSION: &str = "0.9.3.2";
+pub const APP_DISPLAY_VERSION: &str = "0.9.3.3";
 pub const UPDATE_HELPER_FLAG: &str = "--finish-update";
 
 use serde::{Deserialize, Serialize};

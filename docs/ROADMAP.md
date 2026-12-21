@@ -139,6 +139,35 @@ Cette feuille de route suit l’évolution modulaire de **RustPDF Studio** en pr
 
 ---
 
+## v0.9.3.3 — Persistance Langue/Thème Live, Sélecteur RTL/LTR & Contrastes Améliorés *(Accompli)*
+- **Persistance immédiate Thème, Langue & Direction (`updateAppearance`)** : changer *Thème*, *Langue* (`FR` / `EN` / `AR`) ou *Direction d’affichage* (`Auto` / `LTR` / `RTL`) applique le changement instantanément **et** l’enregistre immédiatement dans SQLite + `localStorage` sans recharger les diagnostics ni perdre la sélection en changeant de page.
+- **Sélecteur RTL / LTR explicite pour l’Arabe** : choix libre entre *Auto (RTL en Arabe)*, *Gauche → Droite (LTR)* et *Droite → Gauche (RTL)* ; `JobDrawer` utilise `inset-inline-end` pour s’adapter au sens d’affichage.
+- **Thème clair affiné & i18n étendu** : palette claire à plus fort contraste (`tokens.css`), traduction de `JobDrawer` et `CommandPalette`, et optimisation du chargement de `SettingsView`.
+
+---
+
+## v0.9.4 — OCR PDF Interrogeable & Recherche Plein Texte *(Pré-v1.0)*
+- Transformation automatique de scans PDF en **PDF interrogeable (couche texte OCR invisible)** multi-langues (`FR` / `EN` / `AR`).
+- Détection de langue, correction d’inclinaison (*deskew*) et nettoyage de contraste avant OCR.
+
+## v0.9.5 — Workflows Automatisés & Dossiers Surveillés *(Pré-v1.0)*
+- **Pipelines personnalisés** (ex. *Compresser PDF → Ajouter Filigrane → Protéger AES-128* en 1 clic).
+- **Dossiers surveillés (Watch Folders)** : traitement automatique des fichiers déposés dans un dossier local.
+
+## v0.9.6 — Sous-titres IA Hors-Ligne (Whisper local) & Timeline Vidéo *(Pré-v1.0)*
+- Génération locale de sous-titres `.srt` / `.vtt` sans cloud via moteur Whisper quantifié optionnel.
+- Éditeur visuel simple de coupe/chapitrage vidéo multi-segments avec prévisualisation image par image.
+
+## v0.9.7 — Signature Cryptographique PAdES / X.509 & Édition AcroForm *(Pré-v1.0)*
+- Support des certificats `.p12`/`.pfx` pour signature cryptographique vérifiable (PAdES).
+- Remplissage, création et aplatissement de formulaires PDF interactifs (**AcroForm**) + surlignage/annotations vectorielles.
+
+## v0.9.8 — Optimisation Mémoire, Démarrage Instantané & Benchmarks *(Pré-v1.0)*
+- Profils d’utilisation basse RAM pour PC anciens (2015–2017) et cache persistant des miniatures.
+- Outil intégré de benchmark PDF / Vidéo / Compression pour comparer les moteurs GPU vs CPU.
+
+---
+
 ## v0.9.3.2 — Taille & Désinstallation Moteurs, Drag Ghost Portail, Aperçu MP4, Drag&Drop Universel & i18n Étendu *(Accompli)*
 - **Moteurs externes détectés (`SettingsView` + `config/mod.rs`)** : mesure de l’espace disque occupé en **Mo / Go** (compatible Scoop `apps/<pkg>/current`, Winget, dossiers `bin/`) et **désinstallation** (`scoop` / `winget` / `cargo`) avec confirmation **Oui / Non** et estimation de l’espace libéré.
 - **Correctif badge flottant Drag & Drop (`VisualOrderOrganizer` + `FilePickerList`)** : montage en portail directement sur `document.body` (`transform: translate(-50%, -125%)`) pour éliminer le décalage causé par les animations `transform` parentes — le badge suit désormais la souris au pixel près.

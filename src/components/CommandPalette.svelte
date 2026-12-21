@@ -1,5 +1,6 @@
 <script lang="ts">
   import { appStore } from '$lib/stores/app.svelte';
+  import { tr } from '$lib/stores/i18n';
   import LucideIcon from './LucideIcon.svelte';
   import { Search, CornerDownLeft, Settings, FolderKanban, History, Cpu } from 'lucide-svelte';
 
@@ -62,13 +63,13 @@
           bind:value={query}
           type="text"
           class="palette-input"
-          placeholder="Rechercher un outil, format, moteur ou section..."
+          placeholder={tr(appStore.language, 'globalSearchPlaceholder')}
         />
         <kbd class="kbd">ESC</kbd>
       </div>
 
       <div class="palette-results">
-        <div class="palette-section-label">Outils & Modules</div>
+        <div class="palette-section-label">{tr(appStore.language, 'toolsModules')}</div>
         {#if filteredTools.length === 0}
           <div class="palette-empty">Aucun outil trouvé pour « {query} ».</div>
         {:else}
@@ -84,33 +85,33 @@
           {/each}
         {/if}
 
-        <div class="palette-section-label">Navigation rapide</div>
+        <div class="palette-section-label">{tr(appStore.language, 'quickNav')}</div>
         <button type="button" class="palette-item" onclick={() => pickNav('system')}>
           <span class="palette-item-icon"><Cpu size={16} /></span>
           <span class="palette-item-main">
-            <span class="palette-item-title">Système & Matériel PC</span>
-            <span class="palette-item-sub">Processeur, Carte graphique, RAM, Carte mère, Disques & MSI</span>
+            <span class="palette-item-title">{tr(appStore.language, 'systemPc')}</span>
+            <span class="palette-item-sub">CPU, GPU, RAM, Disques &amp; MSI</span>
           </span>
         </button>
         <button type="button" class="palette-item" onclick={() => pickNav('projects')}>
           <span class="palette-item-icon"><FolderKanban size={16} /></span>
           <span class="palette-item-main">
-            <span class="palette-item-title">Mes Projets</span>
-            <span class="palette-item-sub">Projets sauvegardés et historique de versions</span>
+            <span class="palette-item-title">{tr(appStore.language, 'projects')}</span>
+            <span class="palette-item-sub">SQLite</span>
           </span>
         </button>
         <button type="button" class="palette-item" onclick={() => pickNav('history')}>
           <span class="palette-item-icon"><History size={16} /></span>
           <span class="palette-item-main">
-            <span class="palette-item-title">Historique & Tâches</span>
-            <span class="palette-item-sub">Journal des traitements et fichiers récents</span>
+            <span class="palette-item-title">{tr(appStore.language, 'historyTitle')}</span>
+            <span class="palette-item-sub">Journal &amp; fichiers</span>
           </span>
         </button>
         <button type="button" class="palette-item" onclick={() => pickNav('settings')}>
           <span class="palette-item-icon"><Settings size={16} /></span>
           <span class="palette-item-main">
-            <span class="palette-item-title">Paramètres & Diagnostic</span>
-            <span class="palette-item-sub">Moteurs externes, dossiers, quotas mémoire</span>
+            <span class="palette-item-title">{tr(appStore.language, 'settingsTitle')}</span>
+            <span class="palette-item-sub">{tr(appStore.language, 'settingsSub')}</span>
           </span>
         </button>
       </div>

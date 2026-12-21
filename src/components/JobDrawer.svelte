@@ -1,5 +1,6 @@
 <script lang="ts">
   import { appStore } from '$lib/stores/app.svelte';
+  import { tr } from '$lib/stores/i18n';
   import { X, Ban, CheckCircle2, Clock, AlertCircle } from 'lucide-svelte';
 
   function statusLabel(s: string) {
@@ -24,8 +25,8 @@
   <aside class="job-drawer" aria-label="File des tâches">
     <div class="drawer-head">
       <div>
-        <h3>Tâches & Traitements</h3>
-        <p class="drawer-sub">Exécution asynchrone bornée, progression réelle</p>
+        <h3>{tr(appStore.language, 'jobDrawerTitle')}</h3>
+        <p class="drawer-sub">{tr(appStore.language, 'jobDrawerSub')}</p>
       </div>
       <button
         type="button"
@@ -40,7 +41,7 @@
     <div class="drawer-body">
       {#if appStore.jobs.length === 0}
         <div class="drawer-empty">
-          Aucune tâche enregistrée pour cette session.
+          {tr(appStore.language, 'noJobsSession')}
         </div>
       {:else}
         {#each appStore.jobs as job (job.id)}
@@ -85,7 +86,7 @@
   .job-drawer {
     position: fixed;
     top: var(--topbar-height);
-    right: 0;
+    inset-inline-end: 0;
     bottom: var(--statusbar-height);
     width: min(390px, 95vw);
     z-index: 50;
