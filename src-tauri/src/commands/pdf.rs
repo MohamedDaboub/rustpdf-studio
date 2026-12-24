@@ -8,9 +8,9 @@ use crate::modules::pdf::inspect::{
     export_pdf_text, extract_pdf_images, inspect_pdf, update_metadata, PdfInspection, PdfMetadata,
 };
 use crate::modules::pdf::ops::{
-    compress_pdf_smart, estimate_pdf, merge_pdfs, organize_pdf, protect_pdf_with_permissions,
-    redact_pdf, sign_pdf, split_pdf, stamp_pdf, unlock_pdf, CompressReport, PdfEstimate,
-    RedactReport, SignOptions, StampOptions,
+    compress_to_target, estimate_pdf, merge_pdfs, organize_pdf, protect_document, redact_pdf,
+    sign_pdf, split_pdf, stamp_pdf, unlock_pdf, CompressReport, PdfEstimate, RedactReport,
+    SignOptions, StampOptions,
 };
 use crate::security::PathValidator;
 use crate::services::AppState;
@@ -331,16 +331,34 @@ pub async fn pdf_compress(
     replace_original: Option<bool>,
     level: Option<String>,
     engine: Option<String>,
+    target_bytes: Option<u64>,
+    batch: Option<bool>,
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> AppResult<CompressReport> {
     let settings = state.current_settings();
     let in_path = PathValidator::validate_existing_file(&input, settings.max_file_size_mb)?;
     PathValidator::check_extension(&in_path, &["pdf"])?;
-    let (replace, _ws, work_out, final_out) =
-        resolve_pdf_target(&in_path, output_path, replace_original, &settings.temp_dir)?;
+    let final_out = if replace_original.unwrap_or(false) {
+        in_path.clone()
+    } else {
+        let path = PathValidator::validate_output_path(output_path.as_deref().unwrap_or_default())?;
+        PathValidator::check_extension(&path, &["pdf"])?;
+        if batch.unwrap_or(false) {
+            let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+            let mut candidate = path.clone();
+            let mut suffix = 2;
+            while candidate.try_exists()? {
+                candidate = path.with_file_name(format!("{stem}_{suffix}.pdf"));
+                suffix += 1;
+            }
+            candidate
+        } else {
+            path
+        }
+    };
 
-    let (job, _token) = state.jobs.register_job("pdf.compress", "Compression PDF");
+    let (job, token) = state.jobs.register_job("pdf.compress", "Compression PDF");
     let jobs = state.jobs.clone();
     let _permit = jobs.acquire_slot().await;
 
@@ -348,18 +366,20 @@ pub async fn pdf_compress(
     let job_id = job.id.clone();
     let jobs_ref = jobs.clone();
     let in_clone = in_path.clone();
-    let work_clone = work_out.clone();
+    let work_clone = final_out;
     let level_clean = level.unwrap_or_else(|| "recommended".into());
     let engine_clean = engine.unwrap_or_else(|| "auto".into());
     let settings_clone = settings.clone();
 
     let res = tokio::task::spawn_blocking(move || {
-        compress_pdf_smart(
+        compress_to_target(
             &in_clone,
             &work_clone,
             &level_clean,
             &engine_clean,
             &settings_clone,
+            target_bytes,
+            &token,
             |pct, msg| {
                 jobs_ref.update_progress(
                     Some(&app_clone),
@@ -379,12 +399,7 @@ pub async fn pdf_compress(
     .map_err(|e| AppError::Processing(e.to_string()))?;
 
     match res {
-        Ok(mut report) => {
-            if replace {
-                let final_bytes = commit_output_replacing(&work_out, &in_path, &final_out, true)?;
-                report.compressed_bytes = final_bytes;
-                report.output_path = final_out.to_string_lossy().to_string();
-            }
+        Ok(report) => {
             jobs.update_progress(
                 Some(&app),
                 &job.id,
@@ -409,9 +424,13 @@ pub async fn pdf_compress(
                 Some(&app),
                 &job.id,
                 JobUpdate {
-                    status: JobStatus::Failed,
+                    status: if matches!(err, AppError::Cancelled) {
+                        JobStatus::Cancelled
+                    } else {
+                        JobStatus::Failed
+                    },
                     progress: 0,
-                    message: "Échec".into(),
+                    message: err.to_string(),
                     output_path: None,
                     error_message: Some(err.to_string()),
                 },
@@ -599,6 +618,7 @@ pub async fn pdf_protect(
     replace_original: Option<bool>,
     user_password: String,
     owner_password: String,
+    current_password: Option<String>,
     allow_print: Option<bool>,
     allow_copy: Option<bool>,
     state: State<'_, AppState>,
@@ -613,13 +633,14 @@ pub async fn pdf_protect(
     let can_print = allow_print.unwrap_or(true);
     let can_copy = allow_copy.unwrap_or(true);
     let bytes = tokio::task::spawn_blocking(move || {
-        protect_pdf_with_permissions(
+        protect_document(
             &in_clone,
             &work_clone,
             &user_password,
             &owner_password,
             can_print,
             can_copy,
+            current_password.as_deref(),
         )
     })
     .await

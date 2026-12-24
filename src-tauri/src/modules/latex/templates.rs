@@ -187,10 +187,10 @@ Pipeline Rust natif (\texttt{lopdf}, \texttt{hayro}, \texttt{image}) complété 
 \toprule
 Prestation & Quantité & Prix HT & Total HT \\
 \midrule
-Audit architecture Rust & 2 j & 850,00 \texteuro & 1\,700,00 \texteuro \\
-Développement module PDF & 3 j & 800,00 \texteuro & 2\,400,00 \texteuro \\
+Audit architecture Rust & 2 j & 850,00 EUR & 1\,700,00 EUR \\
+Développement module PDF & 3 j & 800,00 EUR & 2\,400,00 EUR \\
 \midrule
-\multicolumn{3}{r}{\textbf{Total TTC (TVA 20\%)}} & \textbf{4\,920,00 \texteuro} \\
+\multicolumn{3}{r}{\textbf{Total TTC (TVA 20\%)}} & \textbf{4\,920,00 EUR} \\
 \bottomrule
 \end{tabular}
 \end{document}

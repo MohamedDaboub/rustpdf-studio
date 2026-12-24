@@ -1,3 +1,4 @@
+import { isTauri } from '@tauri-apps/api/core';
 import {
   api,
   formatBackendError,
@@ -11,6 +12,7 @@ import {
 
 export type NavSection =
   | 'home'
+  | 'studio'
   | 'all-tools'
   | 'pdf'
   | 'video'
@@ -39,6 +41,8 @@ class AppStore {
   activeSection = $state<NavSection>('home');
   activeToolId = $state<string | null>(null);
   activeToolDescriptor = $state<ToolModuleDescriptor | null>(null);
+  studioAction = $state('');
+  studioQuery = $state('');
   searchQuery = $state('');
   commandPaletteOpen = $state(false);
   jobDrawerOpen = $state(false);
@@ -59,6 +63,12 @@ class AppStore {
 
   async bootstrap() {
     if (this.bootstrapped) return;
+    if (!isTauri()) {
+      // The standalone web preview only offers the tools implemented in the webview.
+      this.applyTheme(this.theme);
+      this.bootstrapped = true;
+      return;
+    }
     try {
       const [settings, summary, historyJobs] = await Promise.all([
         api.getSettings(),
@@ -179,7 +189,15 @@ class AppStore {
     await this.updateAppearance({ theme: next });
   }
 
+  openStudio(name = '', query = '') {
+    this.navigate('studio');
+    this.studioAction = name;
+    this.studioQuery = query;
+  }
+
   navigate(section: NavSection) {
+    this.studioAction = '';
+    this.studioQuery = '';
     if (this.activeToolId) {
       void this.closeTool();
     }

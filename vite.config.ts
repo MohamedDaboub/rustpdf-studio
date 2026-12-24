@@ -6,8 +6,13 @@ const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
   plugins: [svelte()],
+  worker: { format: "es" },
   clearScreen: false,
+  optimizeDeps: {
+    include: ["@codemirror/lang-markdown", "@codemirror/legacy-modes/mode/xml", "@codemirror/legacy-modes/mode/css", "dompurify", "pdfjs-dist"],
+  },
   resolve: {
+    dedupe: ["@codemirror/state","@codemirror/view"],
     alias: {
       $lib: path.resolve("./src"),
     },

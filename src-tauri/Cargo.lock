@@ -4071,7 +4071,7 @@ dependencies = [
 
 [[package]]
 name = "rustpdf-studio"
-version = "0.9.3"
+version = "0.9.4"
 dependencies = [
  "chrono",
  "flate2",
@@ -4079,6 +4079,7 @@ dependencies = [
  "hex",
  "image",
  "lopdf",
+ "reqwest",
  "rusqlite",
  "serde",
  "serde_json",

@@ -6,6 +6,7 @@ pub mod ops;
 use crate::errors::{AppError, AppResult};
 use lopdf::{dictionary, Document, Object, ObjectId, Stream};
 use std::collections::BTreeSet;
+use std::io::Write;
 use std::path::Path;
 
 /// Parses human page ranges like `"1-3, 5, 8-10"` (1-based inclusive) into sorted/ordered page numbers.
@@ -79,7 +80,7 @@ pub fn save_pdf_modern(doc: &mut Document, path: &Path) -> AppResult<u64> {
     let ok = {
         let file = std::fs::File::create(path)?;
         let mut writer = std::io::BufWriter::new(file);
-        doc.save_modern(&mut writer).is_ok()
+        doc.save_modern(&mut writer).is_ok() && writer.flush().is_ok()
     };
     if ok {
         if let Ok(meta) = std::fs::metadata(path) {
@@ -290,6 +291,86 @@ mod tests {
     use crate::storage::TempWorkspace;
     use std::collections::BTreeMap;
     use std::path::PathBuf;
+
+    #[test]
+    fn target_preserves_pages_text_and_original_on_cancel() {
+        let ws = TempWorkspace::create(&std::env::temp_dir(), "target_test").unwrap();
+        let input = ws.child("input.pdf");
+        let out = ws.child("out.pdf");
+        let mut doc = create_sample_pdf(&["Bonjour", "Studio"]);
+        save_pdf(&mut doc, &input).unwrap();
+        let settings = crate::config::AppSettings::default_with_dirs(ws.path());
+        let token = CancelToken::default();
+        for limit in [1_000_000, 1] {
+            let r = ops::compress_to_target(
+                &input,
+                &out,
+                "recommended",
+                "native",
+                &settings,
+                Some(limit),
+                &token,
+                |_, _| {},
+            )
+            .unwrap();
+            assert!(r.compressed_bytes <= r.original_bytes);
+            let d = load_pdf(&out).unwrap();
+            assert_eq!(d.get_pages().len(), 2);
+            assert!(d.extract_text(&[1, 2]).unwrap().contains("Bonjour"));
+            if limit > 1 {
+                assert!(r.engine_used.contains("Sans perte"));
+            }
+        }
+        token.cancel();
+        let before = std::fs::read(&input).unwrap();
+        assert!(matches!(
+            ops::compress_to_target(
+                &input,
+                &input,
+                "low",
+                "auto",
+                &settings,
+                None,
+                &token,
+                |_, _| {}
+            ),
+            Err(AppError::Cancelled)
+        ));
+        assert_eq!(before, std::fs::read(&input).unwrap());
+    }
+
+    #[test]
+    #[ignore = "Local PDF fixture supplied in STUDIO_PDF"]
+    fn measure_compression() {
+        let input = PathBuf::from(std::env::var("STUDIO_PDF").unwrap());
+        let ws = TempWorkspace::create(&std::env::temp_dir(), "compress_fixture").unwrap();
+        let settings = crate::config::AppSettings::default_with_dirs(ws.path());
+        for mode in [
+            "lossless",
+            "recommended",
+            "extreme",
+            "target",
+            "ghostscript",
+        ] {
+            let out = ws.child(&format!("{mode}.pdf"));
+            let report = ops::compress_to_target(
+                &input,
+                &out,
+                mode,
+                if mode == "ghostscript" {
+                    "ghostscript"
+                } else {
+                    "auto"
+                },
+                &settings,
+                (mode == "target").then_some(250000),
+                &CancelToken::default(),
+                |_, _| {},
+            )
+            .unwrap();
+            println!("{mode}: {report:?}");
+        }
+    }
 
     #[test]
     fn pdf_pipeline_end_to_end() {
@@ -568,11 +649,17 @@ mod tests {
         protect_pdf(&from_img_pdf, &protected, "secret123", "owner123").unwrap();
         let locked_doc = load_pdf(&protected).unwrap();
         assert!(locked_doc.is_encrypted());
+        let changed = ws.child("updated.pdf");
+        ops::protect_document(&protected, &changed, "new123", "newOwner", true, true, Some("secret123")).unwrap();
+        assert!(load_pdf(&changed).unwrap().is_encrypted());
+        let updated = Document::load_with_password(&changed,"new123").unwrap();
+        assert_eq!(updated.get_pages().len(), load_pdf(&from_img_pdf).unwrap().get_pages().len());
 
         let unlocked = ws.child("unlocked.pdf");
         unlock_pdf(&protected, &unlocked, "secret123").unwrap();
         let unlocked_doc = load_pdf(&unlocked).unwrap();
         assert!(!unlocked_doc.is_encrypted());
+        assert_eq!(unlocked_doc.get_pages().len(), 1);
 
         let target_in = ws.child("replace_target.pdf");
         std::fs::copy(&from_img_pdf, &target_in).unwrap();

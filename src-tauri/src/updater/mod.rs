@@ -14,7 +14,7 @@ use tauri::AppHandle;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
-pub const APP_DISPLAY_VERSION: &str = "0.9.3.3";
+pub const APP_DISPLAY_VERSION: &str = "0.9.4";
 pub const UPDATE_HELPER_FLAG: &str = "--finish-update";
 
 use serde::{Deserialize, Serialize};
@@ -884,6 +884,100 @@ fn wait_for_process_exit_and_unlock(
 }
 
 #[cfg(windows)]
+fn portable_part(name: &str) -> AppResult<(&str, &str, usize)> {
+    let invalid = || AppError::UnsafeArchive(format!("Nom de moteur invalide : {name}"));
+    let (id, suffix) = name
+        .strip_prefix("engines/")
+        .and_then(|v| v.split_once('-'))
+        .ok_or_else(invalid)?;
+    let (digest, part) = suffix.split_once('.').ok_or_else(invalid)?;
+    if !matches!(id, "ffmpeg" | "gs" | "office" | "latex" | "tinytex")
+        || digest.len() != 16
+        || !digest
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        || part.len() != 3
+        || !part.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Err(invalid());
+    }
+    Ok((id, digest, part.parse().map_err(|_| invalid())?))
+}
+
+#[cfg(windows)]
+fn deploy_portable_engines(
+    archive: &mut zip::ZipArchive<std::fs::File>,
+    parts: &[(String, usize)],
+    target_dir: &Path,
+) -> AppResult<()> {
+    use std::os::windows::fs::MetadataExt;
+    let engines = target_dir.join("engines");
+    std::fs::create_dir_all(&engines)?;
+    // Never follow a junction or symbolic link outside the portable installation.
+    if std::fs::symlink_metadata(&engines)?.file_attributes() & 0x400 != 0 {
+        return Err(AppError::UnsafeArchive("Dossier moteurs redirigé".into()));
+    }
+    let staging = engines.join(format!(".update-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&staging)?;
+    let result = (|| -> AppResult<()> {
+        let mut groups = HashMap::new();
+        let mut files = Vec::new();
+        let mut buffer = vec![0u8; 128 * 1024];
+        for (name, idx) in parts {
+            let (id, digest, part) = portable_part(name)?;
+            let (expected, next, hash) = groups.entry(id).or_insert((digest, 0, Sha256::new()));
+            if *expected != digest || *next != part {
+                return Err(AppError::UnsafeArchive(format!(
+                    "Série de fragments invalide : {id}"
+                )));
+            }
+            *next += 1;
+            let mut entry = archive
+                .by_index(*idx)
+                .map_err(|e| AppError::UnsafeArchive(e.to_string()))?;
+            let filename = format!("{id}-{digest}.{part:03}");
+            let source = staging.join(&filename);
+            let mut out = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&source)?;
+            let mut size = 0u64;
+            loop {
+                let n = entry.read(&mut buffer)?;
+                if n == 0 {
+                    break;
+                }
+                size += n as u64;
+                if size > entry.size() {
+                    return Err(AppError::UnsafeArchive("Fragment trop grand".into()));
+                }
+                hash.update(&buffer[..n]);
+                out.write_all(&buffer[..n])?;
+            }
+            if size == 0 || size != entry.size() {
+                return Err(AppError::UnsafeArchive("Fragment incomplet".into()));
+            }
+            out.sync_all()?;
+            files.push((source, engines.join(filename)));
+        }
+        for (id, (expected, _, hash)) in groups {
+            if !hex::encode(hash.finalize()).starts_with(expected) {
+                return Err(AppError::UnsafeArchive(format!(
+                    "Empreinte invalide : {id}"
+                )));
+            }
+        }
+        // Same-volume renames. Only publish validated parts, never remove older hashes.
+        for (source, destination) in files {
+            std::fs::rename(source, destination)?;
+        }
+        Ok(())
+    })();
+    let _ = std::fs::remove_dir_all(staging);
+    result
+}
+
+#[cfg(windows)]
 fn apply_portable_zip_swap(zip_path: &Path, target_exe: &Path, log_path: &Path) -> AppResult<()> {
     let target_dir = target_exe
         .parent()
@@ -893,22 +987,75 @@ fn apply_portable_zip_swap(zip_path: &Path, target_exe: &Path, log_path: &Path) 
         .map_err(|e| AppError::Processing(format!("archive mise à jour invalide : {e}")))?;
 
     let mut found_idx = None;
+    let mut parts = Vec::new();
+    let mut total_size = 0u64;
     for idx in 0..archive.len() {
         let entry = archive
             .by_index(idx)
             .map_err(|e| AppError::Processing(e.to_string()))?;
-        if entry.is_file() {
-            let name = entry.name().unwrap_or_default().to_ascii_lowercase();
-            if name.ends_with("rustpdf-studio.exe") || name.ends_with(".exe") {
-                found_idx = Some(idx);
-                break;
-            }
+        let name = entry
+            .name()
+            .map_err(|e| AppError::UnsafeArchive(e.to_string()))?
+            .replace('\\', "/");
+        if entry.is_dir() && name == "engines/" {
+            continue;
+        }
+        total_size = total_size.saturating_add(entry.size());
+        if !entry.is_file() || total_size > 2 * 1024 * 1024 * 1024 {
+            return Err(AppError::UnsafeArchive(
+                "Contenu portable invalide ou trop volumineux".into(),
+            ));
+        }
+        if name.eq_ignore_ascii_case("rustpdf-studio.exe") && found_idx.is_none() {
+            found_idx = Some(idx);
+        } else {
+            portable_part(&name)?;
+            parts.push((name, idx));
         }
     }
 
     let idx = found_idx.ok_or_else(|| {
         AppError::Processing("exécutable introuvable dans l'archive de mise à jour".into())
     })?;
+
+    if !parts.is_empty() {
+        parts.sort_unstable();
+        // Keep the previous executable active until every fragment has been verified
+        // and published. Windows rename replaces the target on the same volume.
+        let staged = target_dir.join(format!(".rustpdf-{}.new", uuid::Uuid::new_v4()));
+        let mut out = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&staged)?;
+        let result = (|| -> AppResult<()> {
+            {
+                let exe = archive
+                    .by_index(idx)
+                    .map_err(|e| AppError::UnsafeArchive(e.to_string()))?;
+                let size = exe.size();
+                if size == 0 || std::io::copy(&mut exe.take(size + 1), &mut out)? != size {
+                    return Err(AppError::UnsafeArchive("Exécutable incomplet".into()));
+                }
+                out.sync_all()?;
+            }
+            drop(out);
+            deploy_portable_engines(&mut archive, &parts, target_dir)?;
+            for attempt in 0..12 {
+                match std::fs::rename(&staged, target_exe) {
+                    Ok(()) => break,
+                    Err(e) if attempt == 11 => return Err(e.into()),
+                    Err(_) => std::thread::sleep(Duration::from_millis(250)),
+                }
+            }
+            append_helper_log(log_path, "portable swap with engines succeeded");
+            Ok(())
+        })();
+        if let Err(e) = &result {
+            let _ = std::fs::remove_file(staged);
+            append_helper_log(log_path, &format!("portable swap failed: {e:?}"));
+        }
+        return result;
+    }
 
     // Extract to temp dir next to zip first so non-writable Program Files targets can fall back to UAC elevation.
     let temp_extract = zip_path
@@ -1210,8 +1357,59 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn portable_engines_validate_before_swap() {
+        let base = std::env::temp_dir().join(format!("rustpdf_parts_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(base.join("engines")).unwrap();
+        let exe = base.join("rustpdf-studio.exe");
+        let old = base.join("engines/gs-0000000000000000.000");
+        std::fs::write(&exe, b"old").unwrap();
+        std::fs::write(&old, b"keep").unwrap();
+        let path = base.join("update.zip");
+        let log = base.join("update.log");
+        let update = |second: &str, data: &[u8]| {
+            let mut writer = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+            for (name, bytes) in [
+                ("rustpdf-studio.exe", b"new".as_slice()),
+                (second, data),
+                ("engines/gs-ba7816bf8f01cfea.000", b"a"),
+                ("engines/tinytex-ba7816bf8f01cfea.000", b"abc"),
+                ("engines/latex-ba7816bf8f01cfea.000", b"abc"),
+                ("engines/office-ba7816bf8f01cfea.000", b"abc"),
+                ("engines/ffmpeg-ba7816bf8f01cfea.000", b"abc"),
+            ] {
+                writer
+                    .start_file(name, zip::write::SimpleFileOptions::default())
+                    .unwrap();
+                writer.write_all(bytes).unwrap();
+            }
+            writer.finish().unwrap();
+            apply_portable_zip_swap(&path, &exe, &log)
+        };
+        let second = "engines/gs-ba7816bf8f01cfea.001";
+        assert!(update("engines/../evil.exe", b"bc").is_err());
+        assert!(update("engines/TinyTeX-ba7816bf8f01cfea.001", b"bc").is_err());
+        assert!(update("engines/gs-ba7816bf8f01cfea.002", b"bc").is_err());
+        assert!(update(second, b"bad").is_err());
+        assert_eq!(std::fs::read(&exe).unwrap(), b"old");
+        assert!(!base.join(second).exists());
+        update(second, b"bc").unwrap();
+        assert_eq!(std::fs::read(&exe).unwrap(), b"new");
+        assert_eq!(std::fs::read(base.join(second)).unwrap(), b"bc");
+        for id in ["tinytex", "latex", "office", "ffmpeg"] {
+            let file = base.join(format!("engines/{id}-ba7816bf8f01cfea.000"));
+            assert_eq!(std::fs::read(file).unwrap(), b"abc");
+        }
+        assert_eq!(std::fs::read(old).unwrap(), b"keep");
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn portable_zip_swap_replaces_exe_atomically() {
-        let base = std::env::temp_dir().join("rustpdf_updater_swap_test");
+        let base = std::env::temp_dir().join(format!(
+            "rustpdf_updater_swap_test_{}",
+            uuid::Uuid::new_v4()
+        ));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
         let target_exe = base.join("rustpdf-studio.exe");

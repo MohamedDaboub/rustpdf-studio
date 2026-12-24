@@ -63,7 +63,7 @@ if ($LASTEXITCODE -ne 0) { throw "pnpm check a échoué" }
 cargo test --manifest-path src-tauri/Cargo.toml
 if ($LASTEXITCODE -ne 0) { throw "cargo test a échoué" }
 
-# 3. Compilation rapide (EXE + Portable ZIP seul ~11 Mo) ou Full MSI
+# 3. Compilation rapide (ZIP portable avec moteurs) ou Full MSI
 if ($FullMsi) {
   Write-Host "==> Compilation complète Frontend + Rust + MSI..." -ForegroundColor Cyan
   pnpm tauri build
@@ -74,9 +74,7 @@ if ($FullMsi) {
   if ($LASTEXITCODE -ne 0) { throw "pnpm tauri build --no-bundle a échoué" }
 }
 
-New-Item -ItemType Directory -Force -Path "src-tauri/target/release/bundle/portable" | Out-Null
-$zipPath = "src-tauri/target/release/bundle/portable/RustPDF.Studio_${Version}_windows-x64-portable.zip"
-Compress-Archive -Path "src-tauri/target/release/rustpdf-studio.exe" -DestinationPath $zipPath -Force
+$zipPath = & (Join-Path $PSScriptRoot 'package-portable.ps1') -Version $Version
 
 $sums = @()
 if ($FullMsi) {
@@ -100,7 +98,7 @@ if ($Publish) {
   git commit -m "hotfix($tag): rapid patch release"
   git tag $tag
   git push origin main --tags
-  $relNotes = if ($Notes) { $Notes } else { "Correctif rapide **$tag** — patch portable direct (~11 Mo) applicable en 1 clic sans réinstaller." }
+  $relNotes = if ($Notes) { $Notes } else { "Correctif **$tag**. Extraire le ZIP complet et conserver le dossier engines à côté de l'exécutable." }
   $assets = @($zipPath, $sumsPath)
   if ($FullMsi -and $msi) { $assets += $msi.FullName }
   gh release create $tag @assets --title "RustPDF Studio $tag (Hotfix)" --notes $relNotes

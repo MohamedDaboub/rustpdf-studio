@@ -19,3 +19,11 @@ dist/
 Thumbs.db
 .vscode/
 .idea/
+
+# Archives intermédiaires avant découpage pour Windows
+src-tauri/resources/ffmpeg-win-x64.zip
+src-tauri/resources/gs-win-x64.zip
+src-tauri/resources/office-win-x64.zip
+src-tauri/resources/latex-win-x64.zip
+
+src-tauri/resources/tinytex-win-x64.zip

@@ -72,20 +72,20 @@ impl ModuleRegistry {
 
     /// Returns all tool descriptors with real-time availability checked lazily against settings.
     pub fn list(&self, settings: &AppSettings) -> Vec<ToolModuleDescriptor> {
-        let has_ffmpeg = resolve_binary(settings.ffmpeg_path.as_deref(), &["ffmpeg"]).is_some();
-        let has_soffice = resolve_binary(
+        let has_ffmpeg = crate::engines::version(&["ffmpeg"]).is_some() || resolve_binary(settings.ffmpeg_path.as_deref(), &["ffmpeg"]).is_some();
+        let has_soffice = crate::engines::version(&["soffice"]).is_some() || resolve_binary(
             settings.libreoffice_path.as_deref(),
             &["soffice", "libreoffice"],
         )
         .is_some();
-        let has_gs = resolve_binary(
+        let has_gs = crate::engines::version(&["gs"]).is_some() || resolve_binary(
             settings.ghostscript_path.as_deref(),
             &["gs", "gswin64c", "gswin32c"],
         )
         .is_some();
-        let has_latex = resolve_binary(settings.tectonic_path.as_deref(), &["tectonic"]).is_some()
+        let has_latex = crate::engines::version(&["tectonic"]).is_some() || resolve_binary(settings.tectonic_path.as_deref(), &["tectonic"]).is_some()
             || resolve_binary(None, &["pdflatex", "xelatex"]).is_some();
-        let has_tesseract =
+        let has_tesseract = crate::ocr_engine::BUNDLED ||
             resolve_binary(settings.tesseract_path.as_deref(), &["tesseract"]).is_some();
 
         let loaded = self
@@ -474,7 +474,7 @@ fn catalog_descriptors() -> Vec<ToolModuleDescriptor> {
         desc(DescSpec {
             id: "pdf.compress",
             name: "Compresser PDF",
-            description: "Optimisation PdfCraft : Catmull-Rom DPI, N&B 1-bit, déduplication SHA-256, audit d'espace & purge.",
+            description: "Réduire un PDF sans perte, choisir la qualité ou viser une taille par fichier.",
             category: Pdf,
             icon: "Minimize2",
             dependencies: &["lopdf (natif Rust)", "flate2", "image"],
@@ -671,7 +671,7 @@ fn catalog_descriptors() -> Vec<ToolModuleDescriptor> {
             description: "Extrayez automatiquement le texte contenu dans vos captures et scans.",
             category: Image,
             icon: "ScanText",
-            dependencies: &["tesseract (optionnel OCR)"],
+            dependencies: &["Tesseract OCR"],
             backend_commands: &["image_ocr"],
             availability: Ready,
             availability_note: None,

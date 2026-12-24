@@ -1,0 +1,598 @@
+# Atelier local de RustPDF Studio 0.9.4
+
+508 entrées dans 12 familles. Les 46 modules natifs figurent en fin de page. Plusieurs usages existent dans les deux listes.
+
+Utilisez **Ctrl + K** pour ouvrir un outil par son nom. Dans l’atelier, le filtre **Tous** permet aussi de trouver les modules natifs par usage, par exemple « PDF taille cible », « JPG vers WebP » ou « rotation vidéo ». Les dépendances facultatives sont indiquées dans le [README](../README.md).
+
+## Fichiers (12)
+
+- Empreintes de fichiers
+- Rechercher les fichiers identiques
+- Comparer deux fichiers
+- Poids des fichiers et répartition
+- Inspecter le type et la signature
+- Vue hexadécimale
+- Fichier en Base64
+- Créer une archive ZIP
+- Renommer en lot et exporter en ZIP
+- Parcourir une archive ZIP
+- Inventaire d’un dossier
+- Décoder un fichier Base64
+
+## PDF (37)
+
+- Lire et présenter un PDF
+- Dimensions, rotation et nombre de pages
+- Structure et version PDF
+- Polices du PDF
+- Espaces colorimétriques PDF
+- Inventaire des pièces jointes
+- Inverser les pages
+- Dupliquer une page
+- Extraire les pages paires ou impaires
+- Entrelacer plusieurs PDF
+- Supprimer les pages sans flux de contenu
+- Aplatir les champs de formulaire
+- Lister ou remplir les champs PDF
+- Retirer les métadonnées du document
+- Ajouter des marges
+- Planche de pages
+- Livret à plier
+- Redimensionner les pages
+- En-tête et pied de page
+- Dater les pages
+- Numérotation Bates
+- Annoter une page
+- Analyser le poids des flux PDF
+- Extraire les JPEG intégrés au PDF
+- Inventaire des annotations PDF
+- Retirer les annotations de filigrane PDF
+- Compter les mots du PDF
+- Restaurer une zone sur plusieurs pages PDF
+- Modifier une ligne de texte PDF
+- Identifier les langues d’un PDF
+- Rendre un PDF recherchable (OCR)
+- Retirer les filigranes PDF balisés
+- Rechercher dans plusieurs PDF
+- Repérer les pages visuellement blanches
+- Redresser les scans PDF
+- Joindre un fichier à un PDF
+- Extraire les pièces jointes PDF
+
+## Utilitaires (85)
+
+- Calculatrice graphique
+- Besoins énergétiques quotidiens estimés
+- Énergie d’un repas par portion
+- Convertir · Longueur
+- Convertir · Masse
+- Convertir · Température
+- Convertir · Vitesse
+- Convertir · Surface
+- Convertir · Volume
+- Convertir · Stockage
+- Convertir · Durée
+- Convertir · Pression
+- Convertir · Énergie
+- Convertir · Angle
+- Ratio d’image
+- Résolution et mégapixels
+- Dimensions d’impression et DPI
+- Calculer un pourcentage
+- Variation en pourcentage
+- Proportion et règle de trois
+- Simplifier un rapport
+- PGCD et PPCM
+- Vérifier si un nombre est premier
+- Factorielle
+- Puissance
+- Logarithme
+- Modulo euclidien
+- Équation du second degré · ax² + bx + c = 0
+- Calcul de fractions
+- Bases numériques
+- Chiffres romains
+- Écrire un nombre en lettres
+- Montant en lettres
+- Calculatrice scientifique
+- Moyenne arithmétique
+- Moyenne pondérée
+- Intérêts simples
+- Intérêts composés
+- Taux de croissance annuel composé · CAGR
+- Évolution des prix avec inflation
+- Règle de 72 · durée approximative de doublement
+- Versements mensuels cumulés · SIP
+- Objectif d’épargne sans intérêts
+- Mensualité de prêt à taux fixe · EMI
+- Emprunt immobilier à taux fixe
+- Remise sur un prix
+- Pourboire
+- Partage d’une addition
+- Prix unitaire
+- Coût d’un trajet
+- Coût de consommation électrique
+- Allure et vitesse de course
+- Indice de masse corporelle · IMC
+- Énergie des macronutriments
+- Écart entre deux dates
+- Jours ouvrés du lundi au vendredi
+- Ajouter ou retrancher des jours
+- Âge à une date donnée
+- Semaine ISO
+- Horodatage Unix et ISO 8601
+- Temps relatif
+- Convertir un fuseau horaire
+- Horloge mondiale
+- Durée entre deux horaires
+- Additionner des durées
+- Entier aléatoire
+- Couleur aléatoire
+- Lancer des dés
+- Tirage au sort
+- Générer des noms fictifs
+- Générateur de QR code
+- QR code Wi-Fi
+- QR code de contact · vCard
+- Lire un QR code
+- Code-barres · CODE128
+- Code-barres · EAN13
+- Code-barres · EAN8
+- Code-barres · UPC
+- Minuteur et chronomètre
+- Résoudre un système de deux équations
+- Triangle rectangle et hypoténuse
+- Dimensions à ratio constant
+- Durée de transfert théorique
+- Dimensionner une image pour impression
+- Taille cible et taux de compression
+
+## Design (28)
+
+- Générer du bruit en CSS
+- Texture PNG vers CSS
+- Couleurs HEX, RVB, HSL et HSV
+- Contraste WCAG
+- Harmonies et nuancier
+- Dégradé CSS et PNG
+- Fond dégradé maillé
+- Motifs CSS
+- Texture de bruit
+- Ombre de boîte CSS
+- Ombre de texte CSS
+- Rayon des angles CSS
+- Bouton CSS
+- Verre dépoli CSS
+- Relief doux CSS
+- Bloc néo-brutaliste CSS
+- Forme organique CSS
+- Pixels et rem
+- Unités de fenêtre CSS
+- Grille de colonnes
+- Nombre d’or
+- Taille fluide avec clamp
+- Échelle typographique
+- Échelle d’espacement
+- Associer des polices
+- Tester une police locale
+- Inspecter la structure SVG
+- Optimiser un SVG
+
+## Données (40)
+
+- Interroger un JSON avec JSONPath
+- Éditeur et explorateur JSON
+- Tableur CSV, TSV et JSON
+- Formater le JSON
+- Valider le JSON
+- Compacter le JSON
+- Trier les clés JSON
+- Aplatir le JSON
+- Déduire un schéma JSON
+- JSON vers type TypeScript
+- Explorer les chemins JSON
+- Reconstruire le JSON aplati
+- Lire un chemin JSON
+- Échapper une chaîne JSON
+- Décoder une chaîne JSON
+- Comparer deux objets JSON
+- YAML vers JSON
+- JSON vers YAML
+- Valider un CSV
+- CSV vers JSON
+- CSV vers TSV
+- TSV vers CSV
+- Changer le séparateur CSV
+- Nettoyer le CSV
+- Détecter les doublons CSV
+- Repérer les cellules vides
+- Trier et filtrer le CSV
+- Fusionner deux colonnes CSV
+- Diviser une colonne CSV
+- Aligner les colonnes CSV
+- Analyser les colonnes CSV
+- Histogramme des valeurs CSV
+- JSON vers CSV
+- CSV vers SQL INSERT
+- JSON vers SQL INSERT
+- Générer des données fictives CSV
+- Générer des données fictives JSON
+- Statistiques et écart-type
+- Percentile par interpolation
+- Graphique CSV en SVG
+
+## Texte (57)
+
+- Détecter la langue d’un texte
+- Comparer deux documents Markdown
+- Éditeur Markdown, HTML et CSS
+- Compter les mots, caractères, phrases et lignes
+- Nettoyer le texte
+- Supprimer les lignes en double
+- Supprimer les lignes vides
+- Inverser les lignes
+- Mélanger les lignes
+- Rogner les espaces en début et fin de ligne
+- Réduire les espaces multiples
+- Afficher les espaces et tabulations
+- Normaliser les guillemets
+- Retirer les accents
+- Majuscules
+- Minuscules
+- Initiales en majuscules
+- Casse de phrase
+- Nom de variable camelCase
+- Nom de classe PascalCase
+- Identifiant d’URL (slug)
+- Sommaire Markdown
+- Extraire les liens Markdown
+- Mots en double
+- Convertir en snake_case
+- Convertir en kebab-case
+- Convertir en CONSTANT_CASE
+- Convertir en dot.case
+- Convertir en path/case
+- Extraire les adresses e-mail
+- Extraire les URL
+- Extraire les hashtags
+- Extraire les mentions
+- Extraire les nombres
+- Extraire les numéros de téléphone (estimation)
+- Expressions répétées
+- Trier les lignes
+- Numéroter les lignes
+- Rechercher et remplacer
+- Temps de lecture et de parole
+- Retirer les balises HTML
+- Markdown vers HTML
+- Comparer deux textes
+- Gras Unicode
+- Italique Unicode
+- Lettres entourées
+- Cursive grasse
+- Monospace Unicode
+- Restaurer le texte standard
+- Texte barré
+- Texte à l’envers
+- HTML vers Markdown
+- Markdown vers texte brut
+- Petites capitales
+- Générer du faux texte (Lorem ipsum)
+- Analyser la fréquence des mots
+- Normaliser le texte Unicode
+
+## Images (73)
+
+- Effacer une zone par restauration
+- Niveaux de gris
+- Sépia
+- Négatif
+- Régler la saturation
+- Régler la luminosité
+- Régler le contraste
+- Teinte
+- Flou gaussien
+- Bichromie
+- Postérisation
+- Seuillage noir et blanc
+- Correction gamma
+- Solarisation
+- Grain argentique
+- Coloriser
+- Simulation du daltonisme
+- Retirer le fond blanc
+- Incrustation sur fond vert
+- Effacer une couleur
+- Extraire une signature sur fond clair
+- Relief
+- Accentuer la netteté
+- Détection des contours
+- Croquis au crayon
+- Trame de points
+- Vignettage
+- Pixelliser
+- Masquer une zone
+- Bordure
+- Coins arrondis
+- Découpe circulaire
+- Mème
+- Filigrane en diagonale
+- Légende et texte
+- Image vers ASCII
+- Couleurs dominantes
+- Dimensions et aperçu
+- SVG vers PNG
+- Cadre de navigateur
+- Fenêtre macOS
+- Fenêtre Windows
+- Maquette de téléphone
+- Maquette d’ordinateur
+- Mise en scène de capture
+- Icônes d’application
+- Image vers ICO
+- Favicon PNG
+- Favicon typographique
+- Image de substitution
+- Découper en grille ZIP
+- Comparer deux images
+- Assembler verticalement
+- Assembler horizontalement
+- Planche-contact
+- Feuille de sprites
+- Convertir et redimensionner en lot
+- Nettoyer les métadonnées EXIF
+- Lire les métadonnées EXIF et GPS
+- Image vers Base64
+- Édition photo et recadrage
+- Superposer des calques
+- Compression JPEG avec aperçu
+- Optimisation WebP avec aperçu
+- Créer un GIF animé
+- HEIC et HEIF vers JPG ou PNG
+- AVIF vers PNG ou JPG
+- Image d’un GIF vers PNG
+- Dessin pixel par pixel
+- Éditeur de calques
+- Recadrer des photos en lot
+- Rotation de photos en lot
+- Compresser des photos en lot
+
+## Développement (84)
+
+- Client HTTP local
+- Formater le YAML
+- UTF-8 vers hexadécimal
+- Décoder des octets en hexadécimal
+- UTF-8 vers binaire
+- Décoder des octets en binaire
+- UTF-8 vers octal
+- Décoder des octets en octal
+- UTF-8 vers décimal
+- Décoder des octets en décimal
+- Encoder en Base64
+- Décoder le Base64
+- Encoder en Base32
+- Inspecter les points de code Unicode
+- Points de code vers Unicode
+- Table ASCII
+- Rotation ROT13
+- Alphabet Morse
+- Encoder un composant d’URL
+- Décoder un composant d’URL
+- Inspecter une URL
+- Retirer les traceurs d’URL
+- Supprimer les paramètres UTM
+- Construire une URL de campagne UTM
+- Extraire les paramètres d’URL
+- Construire les paramètres d’URL
+- Encoder les entités HTML
+- Décoder les entités HTML
+- Formater le SQL
+- Générer une clause SQL IN
+- Formater le HTML
+- Formater le CSS
+- Formater le Markdown
+- Formater le JavaScript
+- Valider le XML
+- Indenter le XML
+- Échapper une expression régulière
+- Bibliothèque de motifs RegExp
+- Tester avec une expression régulière
+- Extraire avec une expression régulière
+- Séparer avec une expression régulière
+- Remplacer avec une expression régulière
+- Nom de branche Git
+- Message de commit conventionnel
+- Générer un .gitignore
+- Analyser une URL GitHub
+- Analyser une version SemVer
+- Calculer la prochaine version SemVer
+- Calculer les droits chmod
+- Informations du navigateur local
+- Générer un UUID
+- Générer un identifiant court (Nano ID)
+- Horodatage Unix et date ISO
+- Identifier un type MIME
+- Signification des codes HTTP
+- Calculer un sous-réseau IPv4
+- Diviser un préfixe CIDR IPv4
+- Plage IPv4 en blocs CIDR
+- Convertir une adresse IPv4
+- Développer une adresse et un préfixe IPv6
+- Aide-mémoire des commandes Git
+- Référence des en-têtes HTTP
+- Lire une expression cron
+- Construire une expression cron
+- Comparer deux versions SemVer
+- Exporter du code en image PNG
+- Tester le clavier
+- Minifier le CSS
+- Minifier le SQL
+- Minifier le HTML
+- Formater le TypeScript
+- Formater le SCSS
+- Formater le Less
+- Formater le GraphQL
+- Formater le JSON avec commentaires
+- Console JavaScript locale
+- Générer une requête cURL
+- Générer une requête Fetch
+- Générer une requête Axios
+- Générer une requête HTTPie
+- Convertir une commande cURL
+- Interpréter un User-Agent
+- Créer un exemple JWT signé
+- Décoder et inspecter un JWT
+
+## Sécurité (14)
+
+- Chiffrer du texte (OpenPGP)
+- Déchiffrer du texte (OpenPGP)
+- Chiffrer un fichier (OpenPGP)
+- Déchiffrer un fichier (OpenPGP)
+- Paire de clés OpenPGP
+- Générer des mots de passe
+- Générer une phrase de passe
+- Tirer un code PIN
+- Générer une chaîne aléatoire
+- Générer des octets aléatoires
+- Empreinte SHA du texte
+- Masquer des données personnelles
+- Créer une configuration TOTP de test
+- Générer des clés RSA et SSH
+
+## Réseaux sociaux (20)
+
+- Préparer des hashtags
+- Mettre en forme une légende
+- Adapter les sauts de ligne
+- Longueur de publication
+- Découper en publications
+- Publication Instagram
+- Story Instagram
+- Publication X
+- Bannière X
+- Publication LinkedIn
+- Bannière LinkedIn
+- Miniature YouTube
+- Bannière YouTube
+- Carte Open Graph
+- Photo de profil
+- Publication Facebook
+- Épingle Pinterest
+- Couverture TikTok
+- Format personnalisé
+- Créer un visuel de publication
+
+## Médias (26)
+
+- Générateur de tonalité
+- Balayage de fréquence
+- Battements binauraux
+- Métronome
+- Générateur de bruit
+- Tonalités DTMF
+- Mixer en mono
+- Inverser le son
+- Fondus audio
+- Normaliser le niveau de crête
+- Retirer les silences aux extrémités
+- Vitesse et hauteur audio
+- Forme d’onde audio
+- Spectrogramme audio
+- Extraire les images d’un GIF
+- Capturer écran, caméra ou micro
+- Inspecter une vidéo
+- Capturer une image de vidéo
+- Planche de miniatures vidéo
+- Extraire les images d’une vidéo en ZIP
+- Vidéo vers GIF animé
+- Inspecter un son
+- Régler le volume audio
+- Découper un extrait audio
+- Changer le tempo sans modifier la hauteur
+- Transposer la hauteur à durée constante
+
+## Entreprise (32)
+
+- TVA · HT et TTC
+- Marge brute et taux de marque
+- Majoration du coût · taux de marge
+- Seuil de rentabilité
+- Chiffre d’affaires
+- Commission
+- Salaire · horaire, mensuel et annuel
+- Retour sur investissement · ROI
+- Retour publicitaire · ROAS
+- Taux de conversion
+- Taux de clics · CTR
+- Coût par mille impressions · CPM
+- Coût par clic · CPC
+- Facturation horaire
+- Tarif journalier indépendant
+- Facture en PDF
+- Facture pro forma en PDF
+- Devis en PDF
+- Reçu de paiement en PDF
+- Note de frais en PDF
+- Bon de livraison en PDF
+- Bon de commande en PDF
+- Avoir en PDF
+- Note de restaurant en PDF
+- Échéancier de prêt en CSV
+- Projection de trésorerie en CSV
+- Coût d’acquisition client
+- Panier moyen
+- Taux de fidélisation
+- Prix pour un taux de marque cible
+- Coût d’un projet
+- Écart au budget
+
+## Modules natifs
+
+- Compresser Vidéo (GPU) (`video.compress`)
+- Convertir Vidéo (`video.convert`)
+- Découper Vidéo (`video.trim`)
+- Redimensionner Vidéo (`video.resize`)
+- Vidéo vers GIF (`video.gif`)
+- Extraire Frames (PNG) (`video.frames`)
+- Extraire Audio d'une Vidéo (`video.extract_audio`)
+- Recadrer, Pivoter & Vitesse Vidéo (`video.edit`)
+- Fusionner Vidéos (`video.merge`)
+- Supprimer Audio d'une Vidéo (`video.mute`)
+- Améliorer & Stabiliser Vidéo (`video.enhance`)
+- Extraire Sous-titres (`video.subtitles`)
+- Convertir Audio (`audio.convert`)
+- Découper Audio (`audio.trim`)
+- Effets Audio (`audio.effects`)
+- Fusionner Audio (`audio.merge`)
+- Fusion & Assemblage (1→10 + Aperçu) (`merge.studio`)
+- Convertisseur Universel PDF (Tout ↔ PDF) (`pdf.convert`)
+- Fusionner PDF (`pdf.merge`)
+- Diviser & Extraire (`pdf.split`)
+- Réorganiser, Pivoter & Rogner (`pdf.organize`)
+- Compresser PDF (`pdf.compress`)
+- PDF vers Images & SVG (`pdf.to_images`)
+- JPEG / PNG / WebP / TIFF → PDF (`pdf.from_images`)
+- Filigrane, Numéros & Tampons (`pdf.watermark`)
+- Protéger & Déverrouiller (`pdf.security`)
+- Censure, Audit & Assainissement (`pdf.redact`)
+- Signer un PDF (Manuscrite) (`pdf.sign`)
+- Métadonnées PDF (`pdf.metadata`)
+- PDF vers Texte / MD / HTML / JSON / RTF (`pdf.export_text`)
+- Extraire Images d'un PDF (`pdf.extract_images`)
+- Comparer deux PDF (`pdf.compare`)
+- Convertir & Compresser Image (`image.convert`)
+- Redimensionner & Pivoter Image (`image.resize`)
+- Filtres & Retouches Photo (`image.filters`)
+- Fusion & Collage d'Images (`image.collage`)
+- Détourer le fond (PNG) (`image.remove_bg`)
+- OCR Image (Tesseract) (`image.ocr`)
+- Traitement par lots (Batch) (`batch.queue`)
+- CSV ↔ PDF (`office.csv`)
+- Markdown / HTML / EPUB / RTF / JSON → PDF (`office.markdown`)
+- Word, Excel, PPTX, EPUB & HTML ↔ PDF (`office.suite`)
+- PDF → PDF/A-2b (Archivage) (`office.pdfa`)
+- LaTeX Studio (`latex.studio`)
+- Décompresser ZIP (Économie SSD) (`storage.zip_extract`)
+- Mes Projets (`projects.workspace`)

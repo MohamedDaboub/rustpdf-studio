@@ -14,6 +14,7 @@
     Layers,
     ArrowRight,
     ShieldCheck,
+    Wrench,
     Clock,
     HelpCircle,
     Cpu,
@@ -24,12 +25,12 @@
   let showGuide = $state(true);
 
   const categories: { id: NavSection; label: string; desc: string; icon: any; color: string }[] = [
-    { id: 'video', label: 'Vidéo (7 outils)', desc: 'Compresser GPU, découper, GIF, 720p', icon: Film, color: '#8b5cf6' },
-    { id: 'audio', label: 'Audio (4 outils)', desc: 'Convertir, découper, effets, fusion', icon: AudioLines, color: '#ec4899' },
-    { id: 'pdf', label: 'PDF (13 outils)', desc: 'Fusion, split, censure, signature, AES', icon: FileText, color: '#e85d3f' },
-    { id: 'image', label: 'Images (6 outils)', desc: 'Conversion, taille, filtres, détourage', icon: Image, color: '#38bdf8' },
+    { id: 'video', label: 'Vidéo', desc: 'Compresser GPU, découper, GIF, 720p', icon: Film, color: '#8b5cf6' },
+    { id: 'audio', label: 'Audio', desc: 'Convertir, découper, effets, fusion', icon: AudioLines, color: '#ec4899' },
+    { id: 'pdf', label: 'PDF', desc: 'Fusion, split, censure, signature, AES', icon: FileText, color: '#e85d3f' },
+    { id: 'image', label: 'Images', desc: 'Conversion, taille, filtres, détourage', icon: Image, color: '#38bdf8' },
     { id: 'batch', label: 'Traitement par lots', desc: 'Compresser plusieurs fichiers d’un coup', icon: Layers, color: '#06b6d4' },
-    { id: 'office', label: 'Office (4 outils)', desc: 'CSV, Markdown, Word/Excel/PPT ↔ PDF', icon: FileSpreadsheet, color: '#22c55e' },
+    { id: 'office', label: 'Office', desc: 'CSV, Markdown, Word/Excel/PPT ↔ PDF', icon: FileSpreadsheet, color: '#22c55e' },
     { id: 'latex', label: 'LaTeX Studio', desc: 'Éditeur, modèles & compilation', icon: FileCode2, color: '#f59e0b' },
     { id: 'projects', label: 'Mes Projets', desc: 'Versions & pièces jointes locales', icon: FolderKanban, color: '#ec4899' },
   ];
@@ -89,6 +90,9 @@
         </button>
       </div>
       <div class="hero-quick-links">
+        <button type="button" class="hero-chip" onclick={() => appStore.openStudio('', localSearch)}>
+          <Wrench size={14} /> {tr(appStore.language, 'studioTools')}
+        </button>
         <button type="button" class="hero-chip" onclick={() => appStore.openTool('merge.studio')}>
           <Layers size={14} />
           <span>{tr(appStore.language, 'fusionStudio')}</span>

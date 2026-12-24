@@ -653,37 +653,14 @@ fn deduplicate_identical_streams(doc: &mut Document) -> usize {
         }
         let mut h = Sha256::new();
         h.update(if is_image { b"IMG" } else { b"FNT" });
-        h.update(
-            st.dict
-                .get(b"Width")
-                .and_then(|o| o.as_i64())
-                .unwrap_or(0)
-                .to_le_bytes(),
-        );
-        h.update(
-            st.dict
-                .get(b"Height")
-                .and_then(|o| o.as_i64())
-                .unwrap_or(0)
-                .to_le_bytes(),
-        );
-        h.update(
-            st.dict
-                .get(b"BitsPerComponent")
-                .and_then(|o| o.as_i64())
-                .unwrap_or(0)
-                .to_le_bytes(),
-        );
-        if let Ok(cs) = st.dict.get(b"ColorSpace").and_then(|o| o.as_name()) {
-            h.update(cs);
-        }
-        if let Ok(flt) = st.dict.get(b"Filter").and_then(|o| o.as_name()) {
-            h.update(flt);
-        }
+        // A digest only selects candidates. Masks, decoding, profiles and all other
+        // stream attributes must also match before replacing an indirect reference.
         h.update(&st.content);
         let key = hex::encode(h.finalize());
         if let Some(&canon) = seen.get(&key) {
-            if canon != id {
+            if canon != id
+                && matches!(doc.objects.get(&canon), Some(Object::Stream(other)) if other.dict == st.dict && other.content == st.content)
+            {
                 remap.insert(id, canon);
             }
         } else {
@@ -727,70 +704,67 @@ fn deduplicate_identical_streams(doc: &mut Document) -> usize {
     remap.len()
 }
 
-/// Drops page `/XObject` resource entries never referenced in the page's content stream (PdfCraft `unused.rs`).
-fn remove_unused_page_xobjects(doc: &mut Document) -> usize {
-    let mut removed = 0usize;
-    let page_ids: Vec<ObjectId> = doc.get_pages().values().copied().collect();
-
-    // Count references to XObject dictionaries to avoid editing shared resource dicts
-    let mut ref_counts: HashMap<ObjectId, usize> = HashMap::new();
-    for obj in doc.objects.values() {
-        if let Object::Dictionary(d) = obj {
-            for (_, v) in d.iter() {
-                if let Ok(id) = v.as_reference() {
-                    *ref_counts.entry(id).or_insert(0) += 1;
-                }
+/// Many scanners and ReportLab wrap already encoded JPEG/Flate data in
+/// ASCII85. Unwrap only the outer transport layer, leaving the pixels intact.
+fn unwrap_ascii85(doc: &mut Document) {
+    for obj in doc.objects.values_mut() {
+        let Object::Stream(stream) = obj else {
+            continue;
+        };
+        if stream.dict.has(b"DecodeParms") || stream.content.len() > 64 * 1024 * 1024 {
+            continue;
+        }
+        let Ok(Object::Array(filters)) = stream.dict.get(b"Filter") else {
+            continue;
+        };
+        if filters.len() != 2
+            || !filters[0].as_name().is_ok_and(|f| f == b"ASCII85Decode")
+            || !filters[1]
+                .as_name()
+                .is_ok_and(|f| matches!(f, b"DCTDecode" | b"FlateDecode"))
+        {
+            continue;
+        }
+        let filter = filters[1].clone();
+        let outer = lopdf::Stream::new(
+            dictionary! {"Filter"=>"ASCII85Decode"},
+            stream.content.clone(),
+        );
+        if let Ok(data) = outer.decompressed_content_with_limit(64 * 1024 * 1024) {
+            if !data.is_empty() && data.len() < stream.content.len() {
+                stream.dict.set("Filter", filter);
+                stream.set_content(data);
             }
         }
     }
+}
 
-    for pid in page_ids {
-        let content_bytes = doc.get_page_content(pid);
-        if content_bytes.is_empty() {
+/// Repack the *encoded* predictor bytes, never the interpreted pixels.
+fn repack_flate(doc: &mut Document) {
+    const LIMIT: u64 = 32 * 1024 * 1024;
+    for obj in doc.objects.values_mut() {
+        let Object::Stream(stream) = obj else {
+            continue;
+        };
+        if stream.content.len() < 256
+            || stream.content.len() as u64 > LIMIT
+            || resolve_single_filter(&stream.dict) != Some("flate")
+        {
             continue;
         }
-        let Ok(pdict) = doc.get_dictionary(pid) else {
+        let mut reader = ZlibDecoder::new(stream.content.as_slice()).take(LIMIT + 1);
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::best());
+        if !matches!(std::io::copy(&mut reader,&mut encoder), Ok(n) if n <= LIMIT)
+            || reader.get_ref().total_in() != stream.content.len() as u64
+        {
             continue;
-        };
-        let xobj_ref = match pdict.get(b"Resources") {
-            Ok(Object::Reference(rid)) if ref_counts.get(rid).copied().unwrap_or(0) == 1 => doc
-                .get_dictionary(*rid)
-                .ok()
-                .and_then(|rd| rd.get(b"XObject").ok())
-                .and_then(|o| o.as_reference().ok())
-                .filter(|xid| ref_counts.get(xid).copied().unwrap_or(0) == 1),
-            _ => None,
-        };
-        let Some(xid) = xobj_ref else {
-            continue;
-        };
-        let dead_keys: Vec<Vec<u8>> = if let Ok(xd) = doc.get_dictionary(xid) {
-            xd.iter()
-                .filter_map(|(k, v)| {
-                    // Keep Forms conservatively unless clearly unreferenced; check name bytes in stream
-                    let _ = v;
-                    let mut needle = Vec::with_capacity(k.len() + 1);
-                    needle.push(b'/');
-                    needle.extend_from_slice(k);
-                    let used = content_bytes
-                        .windows(needle.len())
-                        .any(|w| w == needle.as_slice());
-                    (!used).then(|| k.clone())
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
-        if !dead_keys.is_empty() {
-            if let Ok(xd) = doc.get_dictionary_mut(xid) {
-                for k in &dead_keys {
-                    xd.remove(k);
-                    removed += 1;
-                }
+        }
+        if let Ok(bytes) = encoder.finish() {
+            if bytes.len() < stream.content.len() {
+                stream.set_content(bytes);
             }
         }
     }
-    removed
 }
 
 fn optimize_pdf_images(doc: &mut Document, level: &str) -> (usize, usize) {
@@ -814,6 +788,19 @@ fn optimize_pdf_images(doc: &mut Document, level: &str) -> (usize, usize) {
         }
     }
 
+    let masks: std::collections::HashSet<_> = doc
+        .objects
+        .values()
+        .filter_map(|obj| {
+            obj.as_stream()
+                .ok()?
+                .dict
+                .get(b"SMask")
+                .ok()?
+                .as_reference()
+                .ok()
+        })
+        .collect();
     let candidate_ids: Vec<ObjectId> = doc
         .objects
         .iter()
@@ -845,6 +832,9 @@ fn optimize_pdf_images(doc: &mut Document, level: &str) -> (usize, usize) {
             .and_then(|o| o.as_bool())
             .unwrap_or(false)
             || st.dict.has(b"Mask")
+            || st.dict.has(b"Decode")
+            || masks.contains(&id)
+            || st.dict.has(b"SMask")
         {
             continue;
         }
@@ -865,7 +855,7 @@ fn optimize_pdf_images(doc: &mut Document, level: &str) -> (usize, usize) {
         let Ok(h) = st.dict.get(b"Height").and_then(|o| o.as_i64()) else {
             continue;
         };
-        if w <= 0 || h <= 0 || (w < 64 && h < 64) {
+        if w <= 0 || h <= 0 || w.saturating_mul(h) > 40_000_000 || (w < 64 && h < 64) {
             continue;
         }
         let w = w as u32;
@@ -873,7 +863,6 @@ fn optimize_pdf_images(doc: &mut Document, level: &str) -> (usize, usize) {
         let Some(channels) = resolve_image_channels(&st.dict, &icc_channels) else {
             continue;
         };
-        let has_smask = st.dict.has(b"SMask");
         let predictor = if filter == "flate" {
             match resolve_predictor(doc, &st.dict) {
                 Some(p) if p == 1 || (10..=15).contains(&p) => p,
@@ -884,9 +873,18 @@ fn optimize_pdf_images(doc: &mut Document, level: &str) -> (usize, usize) {
         };
 
         let dyn_img: Option<DynamicImage> = match filter {
-            "dct" => image::load_from_memory_with_format(&st.content, ImageFormat::Jpeg).ok(),
+            "dct" => {
+                let reader = image::ImageReader::with_format(
+                    std::io::Cursor::new(&st.content),
+                    ImageFormat::Jpeg,
+                );
+                if reader.into_dimensions().ok() != Some((w, h)) {
+                    continue;
+                }
+                image::load_from_memory_with_format(&st.content, ImageFormat::Jpeg).ok()
+            }
             "flate" => {
-                let mut dec = ZlibDecoder::new(&st.content[..]);
+                let dec = ZlibDecoder::new(&st.content[..]);
                 let expected = (w as usize)
                     .saturating_mul(h as usize)
                     .saturating_mul(channels as usize);
@@ -894,7 +892,13 @@ fn optimize_pdf_images(doc: &mut Document, level: &str) -> (usize, usize) {
                     continue;
                 }
                 let mut inflated = Vec::with_capacity(expected.min(16 * 1024 * 1024));
-                if dec.read_to_end(&mut inflated).is_err() {
+                let limit = expected + if predictor >= 10 { h as usize } else { 0 };
+                if dec
+                    .take(limit as u64 + 1)
+                    .read_to_end(&mut inflated)
+                    .is_err()
+                    || inflated.len() != limit
+                {
                     continue;
                 }
                 let pixels = if (10..=15).contains(&predictor) {
@@ -941,29 +945,24 @@ fn optimize_pdf_images(doc: &mut Document, level: &str) -> (usize, usize) {
             continue;
         };
 
+        if img.width() != w || img.height() != h {
+            continue;
+        }
         let orig_len = st.content.len();
 
-        // Determine smart target dimensions using PdfCraft's drawn-PPI metric when known, plus max_dim cap
-        let mut target_w = img.width();
-        let mut target_h = img.height();
-        if !has_smask {
-            if let Some(&(draw_w_pt, draw_h_pt)) = drawn_pts.get(&id) {
-                let eff_x = (img.width() as f32) / (draw_w_pt / 72.0).max(0.25);
-                let eff_y = (img.height() as f32) / (draw_h_pt / 72.0).max(0.25);
-                let eff_ppi = eff_x.min(eff_y);
-                if eff_ppi > threshold_ppi {
-                    let ratio = target_ppi / eff_ppi;
-                    target_w = ((img.width() as f32) * ratio).round().max(64.0) as u32;
-                    target_h = ((img.height() as f32) * ratio).round().max(64.0) as u32;
-                }
-            }
-            if target_w > max_dim || target_h > max_dim {
-                let s = (max_dim as f32 / target_w.max(1) as f32)
-                    .min(max_dim as f32 / target_h.max(1) as f32);
-                target_w = ((target_w as f32) * s).round().max(32.0) as u32;
-                target_h = ((target_h as f32) * s).round().max(32.0) as u32;
+        // A single scale avoids stretching very wide or tall images. The larger
+        // physical use of a shared image governs its effective resolution.
+        let mut ratio = (max_dim as f32 / w.max(h) as f32).min(1.0);
+        if let Some(&(draw_w_pt, draw_h_pt)) = drawn_pts.get(&id) {
+            let eff_x = w as f32 / (draw_w_pt / 72.0).max(0.25);
+            let eff_y = h as f32 / (draw_h_pt / 72.0).max(0.25);
+            let eff_ppi = eff_x.min(eff_y);
+            if eff_ppi > threshold_ppi {
+                ratio = ratio.min(target_ppi / eff_ppi);
             }
         }
+        let target_w = ((w as f32 * ratio).round() as u32).max(1);
+        let target_h = ((h as f32 * ratio).round() as u32).max(1);
 
         // Bicubic Catmull-Rom downsampling matching PdfCraft's crisp text/scan quality
         let target_img = if target_w < img.width() || target_h < img.height() {
@@ -981,7 +980,7 @@ fn optimize_pdf_images(doc: &mut Document, level: &str) -> (usize, usize) {
         };
 
         // Try 1-bit Flate packing on genuine black-and-white scans/signatures first
-        if try_mono && !has_smask && effective_channels == 1 {
+        if try_mono && effective_channels == 1 {
             if let Some(mono_flate) = try_encode_monochrome_1bit(&target_img) {
                 if mono_flate.len() + 32 < orig_len {
                     if let Some(Object::Stream(mut_st)) = doc.objects.get_mut(&id) {
@@ -1072,8 +1071,21 @@ where
     on_progress(10, "Chargement et analyse de la structure PDF...".into());
     let mut doc = load_pdf(input)?;
 
+    let pages = doc.get_pages().len();
+    if pages == 0
+        || doc.is_encrypted()
+        || doc.objects.values().any(|o| {
+            o.as_dict()
+                .is_ok_and(|d| d.has(b"ByteRange") && d.has(b"Contents"))
+        })
+    {
+        return Err(AppError::Validation(
+            "PDF vide, chiffré ou signé numériquement. Original préservé.".into(),
+        ));
+    }
     let low = level.to_ascii_lowercase();
-    let is_light = matches!(low.as_str(), "light" | "low");
+    let lossless = low == "lossless";
+    let is_light = lossless || matches!(low.as_str(), "light" | "low");
     let strip_meta = matches!(low.as_str(), "strong" | "ultra" | "extreme");
     if strip_meta || !is_light {
         on_progress(
@@ -1085,7 +1097,7 @@ where
                 if let Ok(cat) = doc.get_dictionary_mut(cat_id) {
                     cat.remove(b"Metadata");
                     cat.remove(b"PieceInfo");
-                    cat.remove(b"StructTreeRoot");
+
                     if low == "ultra" || low == "extreme" {
                         cat.remove(b"ViewerPreferences");
                     }
@@ -1104,26 +1116,23 @@ where
         }
     }
 
-    on_progress(
-        38,
-        "Optimisation images (Catmull-Rom DPI, N&B 1-bit & JPEG)...".into(),
-    );
-    let (optimized_images, monochrome_converted) = optimize_pdf_images(&mut doc, &low);
-
-    on_progress(58, "Fusion des ressources identiques (SHA-256)...".into());
-    let deduped_objects = if !is_light {
-        deduplicate_identical_streams(&mut doc)
+    on_progress(30, "Fusion des ressources identiques…".into());
+    unwrap_ascii85(&mut doc);
+    let mut deduped_objects = deduplicate_identical_streams(&mut doc);
+    let initial_pruned = doc.prune_objects().len();
+    on_progress(42, "Optimisation des images et des flux…".into());
+    let (optimized_images, monochrome_converted) = if lossless {
+        (0, 0)
     } else {
-        0
+        optimize_pdf_images(&mut doc, &low)
     };
-
-    if strip_meta {
-        let _ = remove_unused_page_xobjects(&mut doc);
+    if optimized_images > 0 {
+        deduped_objects += deduplicate_identical_streams(&mut doc);
     }
 
     on_progress(72, "Suppression des objets orphelins...".into());
-    let pruned = doc.prune_objects().len();
-    doc.delete_zero_length_streams();
+    let pruned = initial_pruned + doc.prune_objects().len();
+    repack_flate(&mut doc);
 
     on_progress(
         84,
@@ -1137,7 +1146,9 @@ where
 
     // Strict no-bloat guarantee: if structural recompression grew an already tiny/hyper-optimized PDF, keep original verbatim.
     let mut saved_percent = 0.0;
-    if compressed_bytes >= original_bytes && original_bytes > 0 {
+    if compressed_bytes >= original_bytes
+        || !load_pdf(output_path).is_ok_and(|d| d.get_pages().len() == pages)
+    {
         std::fs::copy(input, output_path)?;
         compressed_bytes = original_bytes;
     } else if original_bytes > 0 {
@@ -1150,17 +1161,111 @@ where
         original_bytes,
         compressed_bytes,
         saved_percent: (saved_percent * 10.0).round() / 10.0,
-        pruned_objects: pruned,
-        optimized_images,
-        deduped_objects,
-        monochrome_converted,
-        engine_used: "Natif Rust (PdfCraft + ObjStm)".into(),
+        pruned_objects: if saved_percent > 0.0 { pruned } else { 0 },
+        optimized_images: if saved_percent > 0.0 {
+            optimized_images
+        } else {
+            0
+        },
+        deduped_objects: if saved_percent > 0.0 {
+            deduped_objects
+        } else {
+            0
+        },
+        monochrome_converted: if saved_percent > 0.0 {
+            monochrome_converted
+        } else {
+            0
+        },
+        engine_used: if saved_percent == 0.0 {
+            "Original conservé"
+        } else if lossless {
+            "Rust · sans perte"
+        } else {
+            "Rust"
+        }
+        .into(),
     })
 }
 
-/// Hybrid iLovePDF-grade compressor: runs the pure Rust PdfCraft+ObjStm optimizer AND, when Ghostscript is
-/// available (`engine != "native"`), benchmarks `-dPDFSETTINGS=/screen | /ebook | /printer` with font subsetting
-/// and selects whichever valid PDF achieves the highest space savings without bloat.
+/// Each candidate starts from the original. Stop at the highest quality that fits.
+pub fn compress_to_target(
+    input: &Path,
+    output: &Path,
+    level: &str,
+    engine: &str,
+    settings: &AppSettings,
+    target: Option<u64>,
+    token: &CancelToken,
+    mut progress: impl FnMut(u8, String),
+) -> AppResult<CompressReport> {
+    let ws = TempWorkspace::create(Path::new(&settings.temp_dir), "pdf_target")?;
+    let profiles = [
+        ("lossless", "Sans perte"),
+        ("low", "Impression"),
+        ("recommended", "Équilibré"),
+        ("strong", "Compact"),
+        ("extreme", "Minimal"),
+    ];
+    let single = [(level, "")];
+    let attempts = if let Some(limit) = target {
+        if limit == 0 {
+            return Err(AppError::Validation("Taille cible invalide".into()));
+        }
+        &profiles[..]
+    } else {
+        &single[..]
+    };
+    let mut best: Option<(PathBuf, CompressReport)> = None;
+    for (i, &(mode, label)) in attempts.iter().enumerate() {
+        if token.is_cancelled() {
+            return Err(AppError::Cancelled);
+        }
+        let candidate = ws.child(&format!("attempt-{i}.pdf"));
+        let mut report =
+            compress_pdf_smart(input, &candidate, mode, engine, settings, |pct, msg| {
+                progress(
+                    ((100 * i + pct as usize) / attempts.len()) as u8,
+                    if target.is_some() {
+                        format!("{label} · {msg}")
+                    } else {
+                        msg
+                    },
+                );
+            })?;
+        if token.is_cancelled() {
+            return Err(AppError::Cancelled);
+        }
+        let fits = target.is_some_and(|t| report.compressed_bytes <= t);
+        if best
+            .as_ref()
+            .is_none_or(|(_, r)| report.compressed_bytes < r.compressed_bytes)
+        {
+            if target.is_some() {
+                report.engine_used = format!("{} · {label}", report.engine_used);
+            }
+            if let Some((old, _)) = best.replace((candidate, report)) {
+                std::fs::remove_file(old)?;
+            }
+        } else {
+            std::fs::remove_file(candidate)?;
+        }
+        if fits {
+            break;
+        }
+    }
+    let (path, mut report) =
+        best.ok_or_else(|| AppError::Processing("Aucun résultat valide".into()))?;
+    let staging = crate::storage::StagingFile::for_target(output)?;
+    std::fs::copy(path, staging.path())?;
+    if token.is_cancelled() {
+        return Err(AppError::Cancelled);
+    }
+    staging.commit_and_replace(output, output, false)?;
+    report.output_path = output.to_string_lossy().to_string();
+    Ok(report)
+}
+
 pub fn compress_pdf_smart<F>(
     input: &Path,
     output_path: &Path,
@@ -1172,19 +1277,47 @@ pub fn compress_pdf_smart<F>(
 where
     F: FnMut(u8, String),
 {
-    let gs_bin = if engine != "native" {
-        resolve_binary(
-            settings.ghostscript_path.as_deref(),
-            &["gswin64c", "gswin32c", "gs"],
-        )
-    } else {
-        None
-    };
+    if level == "lossless" || engine == "native" {
+        return compress_pdf_with_level(input, output_path, level, on_progress);
+    }
+    let gs_bin = resolve_binary(
+        settings.ghostscript_path.as_deref(),
+        &["gswin64c", "gswin32c", "gs"],
+    );
 
-    if gs_bin.is_none() || engine == "native" {
+    if gs_bin.is_none() && engine == "ghostscript" {
+        return Err(AppError::MissingEngine {
+            engine: "Ghostscript".into(),
+            install_hint: "Utilisez le moteur automatique ou natif.".into(),
+        });
+    }
+    if gs_bin.is_none() {
         return compress_pdf_with_level(input, output_path, level, on_progress);
     }
 
+    let source = load_pdf(input)?;
+    let pages = source.get_pages().len();
+    // pdfwrite can flatten forms and discard tags or attachments.
+    if source.is_encrypted()
+        || source.objects.values().any(|o| {
+            o.as_dict().is_ok_and(|d| {
+                d.has(b"AcroForm")
+                    || d.has(b"StructTreeRoot")
+                    || d.has(b"EmbeddedFiles")
+                    || d.has(b"ByteRange")
+                    || d.has(b"Annots")
+            })
+        })
+    {
+        drop(source);
+        if engine == "ghostscript" {
+            return Err(AppError::Validation(
+                "Pour conserver les éléments interactifs, choisissez le moteur natif.".into(),
+            ));
+        }
+        return compress_pdf_with_level(input, output_path, level, on_progress);
+    }
+    drop(source);
     let original_bytes = std::fs::metadata(input)?.len();
     let ws = TempWorkspace::create(&PathBuf::from(&settings.temp_dir), "pdf_cmp_gs")?;
     let rust_out = ws.child("rust.pdf");
@@ -1200,7 +1333,8 @@ where
 
     let low = level.to_ascii_lowercase();
     let (preset_arg, dpi_c, dpi_m, jpeg_q, color_strat) = match low.as_str() {
-        "extreme" | "ultra" | "strong" => ("/screen", "72", "150", "38", "/sRGB"),
+        "extreme" | "ultra" => ("/screen", "72", "150", "38", "/RGB"),
+        "strong" => ("/screen", "96", "180", "46", "/RGB"),
         "low" | "light" => ("/printer", "200", "300", "80", "/LeaveColorUnchanged"),
         _ => ("/ebook", "120", "200", "55", "/LeaveColorUnchanged"),
     };
@@ -1250,6 +1384,9 @@ where
             gs_in_str.into(),
         ];
         let mut gs_cmd = Command::new(gs);
+        for var in ["GS_OPTIONS", "GS_DLL", "GS_LIB", "GS_FONTPATH"] {
+            gs_cmd.env_remove(var);
+        }
         #[cfg(windows)]
         {
             gs_cmd.creation_flags(0x08000000);
@@ -1261,7 +1398,7 @@ where
                 if let Ok(meta) = std::fs::metadata(&gs_out) {
                     if meta.len() > 256
                         && load_pdf(&gs_out)
-                            .map(|d| !d.get_pages().is_empty())
+                            .map(|d| pages > 0 && d.get_pages().len() == pages)
                             .unwrap_or(false)
                     {
                         gs_valid_bytes = Some(meta.len());
@@ -1279,7 +1416,11 @@ where
             }
         }
     }
-    let _ = gs_err_note;
+    if gs_valid_bytes.is_none() && engine == "ghostscript" {
+        return Err(AppError::Processing(gs_err_note.unwrap_or_else(|| {
+            "Résultat Ghostscript invalide ou incomplet".into()
+        })));
+    }
 
     let rust_bytes = rust_report
         .as_ref()
@@ -1305,27 +1446,24 @@ where
             original_bytes,
             compressed_bytes: gb,
             saved_percent: (saved_pct * 10.0).round() / 10.0,
-            pruned_objects: rust_report.as_ref().map(|r| r.pruned_objects).unwrap_or(0),
-            optimized_images: rust_report
-                .as_ref()
-                .map(|r| r.optimized_images)
-                .unwrap_or(0),
-            deduped_objects: rust_report.as_ref().map(|r| r.deduped_objects).unwrap_or(0),
-            monochrome_converted: rust_report
-                .as_ref()
-                .map(|r| r.monochrome_converted)
-                .unwrap_or(0),
-            engine_used: format!("Mode iLovePDF (Ghostscript {preset_arg})"),
+            pruned_objects: 0,
+            optimized_images: 0,
+            deduped_objects: 0,
+            monochrome_converted: 0,
+            engine_used: format!("Ghostscript {preset_arg}"),
         });
     }
 
     if let Some(mut rep) = rust_report.take() {
         std::fs::copy(&rust_out, output_path)?;
         rep.output_path = output_path.to_string_lossy().to_string();
+        if gs_valid_bytes.is_none() {
+            rep.engine_used.push_str(" · échec de Ghostscript");
+        }
         return Ok(rep);
     }
 
-    // Only Ghostscript was requested and it grew/failed
+    // The Ghostscript result did not improve on the original.
     std::fs::copy(input, output_path)?;
     Ok(CompressReport {
         output_path: output_path.to_string_lossy().to_string(),
@@ -1336,7 +1474,7 @@ where
         optimized_images: 0,
         deduped_objects: 0,
         monochrome_converted: 0,
-        engine_used: "Original conservé (aucun gain supplémentaire possible)".into(),
+        engine_used: "Original conservé (aucun gain avec ce réglage)".into(),
     })
 }
 
@@ -1591,6 +1729,47 @@ pub fn protect_pdf_with_permissions(
     allow_print: bool,
     allow_copy: bool,
 ) -> AppResult<u64> {
+    protect_document(
+        input,
+        output_path,
+        user_password,
+        owner_password,
+        allow_print,
+        allow_copy,
+        None,
+    )
+}
+
+pub fn protect_document(
+    input: &Path,
+    output_path: &Path,
+    user_password: &str,
+    owner_password: &str,
+    allow_print: bool,
+    allow_copy: bool,
+    current: Option<&str>,
+) -> AppResult<u64> {
+    let mut doc = load_pdf(input)?;
+    if let Some(password) = current {
+        if password.is_empty() || !doc.is_encrypted() || user_password.trim().is_empty() {
+            return Err(AppError::Validation(
+                "Indiquez les mots de passe actuel et nouveau pour un PDF protégé.".into(),
+            ));
+        }
+        doc = Document::load_with_password(input, password).map_err(|_| {
+            AppError::Validation("Impossible d’ouvrir ce PDF avec le mot de passe fourni.".into())
+        })?;
+    }
+    if doc.is_encrypted()
+        || doc
+            .objects
+            .values()
+            .any(|o| o.as_dict().is_ok_and(|d| d.has(b"ByteRange")))
+    {
+        return Err(AppError::Validation(
+            "Document déjà protégé ou signé.".into(),
+        ));
+    }
     if user_password.trim().is_empty() && owner_password.trim().is_empty() {
         return Err(AppError::Validation(
             "saisissez au moins un mot de passe".into(),
@@ -1608,7 +1787,6 @@ pub fn protect_pdf_with_permissions(
     if allow_copy {
         perms |= Permissions::COPYABLE;
     }
-    let mut doc = load_pdf(input)?;
     if doc.trailer.get(b"ID").is_err() {
         // PDF R3/R4 key derivation mixes the trailer /ID entry; generate one if missing.
         let id_bytes = uuid::Uuid::new_v4().as_bytes().to_vec();
@@ -1636,17 +1814,38 @@ pub fn protect_pdf_with_permissions(
     })
     .map_err(|e| AppError::Processing(format!("initialisation chiffrement échouée : {e}")))?;
 
+    let pages = doc.get_pages().len();
     doc.encrypt(&state)
         .map_err(|e| AppError::Processing(format!("chiffrement PDF échoué : {e}")))?;
+    if !user_password.is_empty() {
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes)
+            .map_err(|e| AppError::Processing(e.to_string()))?;
+        let check = Document::load_mem_with_options(
+            &bytes,
+            lopdf::LoadOptions::with_password(user_password),
+        )
+        .map_err(|e| AppError::Processing(e.to_string()))?;
+        if check.is_encrypted() || pages == 0 || check.get_pages().len() != pages {
+            return Err(AppError::Processing(format!(
+                "Contrôle des pages impossible ({pages} avant, {} après).",
+                check.get_pages().len()
+            )));
+        }
+        std::fs::write(output_path, &bytes)?;
+        return Ok(bytes.len() as u64);
+    }
     save_pdf(&mut doc, output_path)
 }
 
 /// Decrypts an encrypted PDF using the provided password.
 pub fn unlock_pdf(input: &Path, output_path: &Path, password: &str) -> AppResult<u64> {
-    let mut doc = load_pdf(input)?;
-    if doc.is_encrypted() {
-        doc.decrypt(password)
-            .map_err(|e| AppError::Processing(format!("déverrouillage échoué : {e}")))?;
+    let mut doc = Document::load_with_password(input, password)
+        .map_err(|e| AppError::Processing(e.to_string()))?;
+    if doc.is_encrypted() || doc.get_pages().is_empty() {
+        return Err(AppError::Validation(
+            "Vérifiez le mot de passe et le document.".into(),
+        ));
     }
     save_pdf(&mut doc, output_path)
 }
@@ -2004,4 +2203,35 @@ where
 
     on_progress(95, "Enregistrement du PDF signé...".into());
     save_pdf(&mut doc, output_path)
+}
+
+#[cfg(test)]
+mod stream_tests {
+    use super::*;
+    #[test]
+    fn ascii85_wrapper_is_removed_without_touching_inner_bytes() {
+        let mut doc = Document::new();
+        let id = doc.add_object(lopdf::Stream::new(
+            dictionary! {
+                "Filter"=>Object::Array(vec!["ASCII85Decode".into(),"FlateDecode".into()])
+            },
+            b"87cURD]j7BEbo80~>".to_vec(),
+        ));
+        unwrap_ascii85(&mut doc);
+        let stream = doc.get_object(id).unwrap().as_stream().unwrap();
+        assert_eq!(stream.content, b"Hello world!");
+        assert_eq!(resolve_single_filter(&stream.dict), Some("flate"));
+    }
+
+    #[test]
+    fn masks_are_part_of_image_identity() {
+        let mut doc = Document::new();
+        for mask in [4, 5, 4] {
+            doc.add_object(lopdf::Stream::new(
+                dictionary! {"Subtype"=>"Image","SMask" => Object::Reference((mask,0))},
+                vec![0; 256],
+            ));
+        }
+        assert_eq!(deduplicate_identical_streams(&mut doc), 1);
+    }
 }

@@ -4,6 +4,7 @@
   import {
     Home,
     LayoutGrid,
+    Wrench,
     FileText,
     Image,
     Clapperboard,
@@ -28,6 +29,7 @@
   const items: NavItem[] = [
     { id: 'home', key: 'home', icon: Home, group: 'studio' },
     { id: 'all-tools', key: 'allTools', icon: LayoutGrid, group: 'studio' },
+    { id: 'studio', key: 'studioTools', icon: Wrench, group: 'studio' },
     { id: 'pdf', key: 'pdf', icon: FileText, group: 'modules' },
     { id: 'video', key: 'video', icon: Clapperboard, group: 'modules' },
     { id: 'audio', key: 'audio', icon: AudioLines, group: 'modules' },

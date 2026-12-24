@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { join } from '@tauri-apps/api/path';
   import { open, save } from '@tauri-apps/plugin-dialog';
   import { appStore } from '$lib/stores/app.svelte';
   import {
@@ -19,6 +20,7 @@
   import LucideIcon from '$lib/components/LucideIcon.svelte';
   import ActiveJobProgress from '$lib/components/ActiveJobProgress.svelte';
   import ToolGuideBanner from '$lib/components/ToolGuideBanner.svelte';
+  import BeforeAfterSlider from '$lib/components/BeforeAfterSlider.svelte';
   import SizeDeltaBanner from '$lib/components/SizeDeltaBanner.svelte';
   import {
     ArrowLeft,
@@ -52,7 +54,10 @@
     monochromeConverted: number;
     engineUsed: string;
   } | null>(null);
-  let pdfCompressLevel = $state<'recommended' | 'extreme' | 'low'>('recommended');
+  let batchResults = $state<{name:string;path:string;before:number;after:number;target?:number;engine:string}[]>([]);
+  let targetMode = $state(false);
+  let targetMb = $state(2);
+  let pdfCompressLevel = $state<'lossless' | 'recommended' | 'extreme' | 'low'>('recommended');
   let pdfCompressEngine = $state<'auto' | 'native' | 'ghostscript'>('auto');
   let spaceAudit = $state<PdfSpaceAuditReport | null>(null);
   let fauxRedactionAudit = $state<FauxRedactionReport | null>(null);
@@ -68,35 +73,18 @@
   };
 
   interface CompressModeCard {
-    id: 'extreme' | 'recommended' | 'low';
+    id: 'lossless' | 'extreme' | 'recommended' | 'low';
     title: string;
     badge: string;
     subtitle: string;
     spec: string;
   }
 
-  const iloveCompressModes: CompressModeCard[] = [
-    {
-      id: 'extreme',
-      title: 'Hyper-compression',
-      badge: 'Taille min.',
-      subtitle: 'Moins de qualité, haute compression',
-      spec: '72 DPI · N&B 1-bit · Purge complète',
-    },
-    {
-      id: 'recommended',
-      title: 'Compression recommandée',
-      badge: 'Défaut iLovePDF',
-      subtitle: 'Bonne qualité, bonne compression',
-      spec: '150 DPI · Déduplication SHA-256 · ObjStm',
-    },
-    {
-      id: 'low',
-      title: 'Basse compression',
-      badge: 'Haute qualité',
-      subtitle: 'Haute qualité, moins compression',
-      spec: '240 DPI · Impression & netteté préservée',
-    },
+  const compressionModes: CompressModeCard[] = [
+    { id: 'lossless', title: 'Sans perte', badge: 'Fidélité', subtitle: 'Conserver les images à l’identique', spec: 'Flux et ressources en double' },
+    { id: 'low', title: 'Impression', badge: 'Fin', subtitle: 'Préserver les détails des photos', spec: 'Environ 200 ppp' },
+    { id: 'recommended', title: 'Équilibré', badge: 'Défaut', subtitle: 'Partager un document lisible', spec: '120 à 150 ppp' },
+    { id: 'extreme', title: 'Minimal', badge: 'Fort', subtitle: 'Réduire au maximum les images', spec: '72 à 78 ppp · Détails réduits' },
   ];
 
   const RING_R = 34;
@@ -108,7 +96,7 @@
   }
 
   function defaultCompressedName(path: string): string {
-    if (customOutputName.trim()) {
+    if (files.length === 1 && customOutputName.trim()) {
       const clean = customOutputName.trim();
       return clean.toLowerCase().endsWith('.pdf') ? clean : `${clean}.pdf`;
     }
@@ -118,7 +106,7 @@
   }
 
   // Security options
-  let secMode = $state<'protect' | 'unlock'>('protect');
+  let secMode = $state<'protect' | 'change' | 'unlock'>('protect');
   let userPassword = $state('');
   let ownerPassword = $state('');
   let unlockPassword = $state('');
@@ -197,6 +185,7 @@
   // Organize options
   let inspection = $state<PdfInspection | null>(null);
   let previewPageNum = $state(1);
+  let compressedPreview = $state<{before:string;after:string;page:number}|null>(null);
   let previewImageUrl = $state<string | null>(null);
   let pageThumbs = $state<Record<number, string>>({});
   let pageOrder = $state<number[]>([]);
@@ -244,8 +233,8 @@
   );
 
   function fmtBytes(b: number): string {
-    if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} Ko`;
-    return `${(b / (1024 * 1024)).toFixed(1)} Mo`;
+    if (b < 1000000) return `${(b / 1000).toFixed(1)} Ko`;
+    return `${(b / 1000000).toFixed(2)} Mo`;
   }
 
   $effect(() => {
@@ -279,6 +268,7 @@
   async function loadPreview(path: string, page: number) {
     try {
       const pv = await api.pdfPreviewPage(path, page, 96);
+      if (files[0] !== path) return;
       previewPageNum = page;
       previewImageUrl = pv.dataUrl;
     } catch {
@@ -290,8 +280,10 @@
     resultText = null;
     lastOutputPath = null;
     lastCompressReport = null;
+    batchResults = [];
     previewText = null;
     previewImageUrl = null;
+    compressedPreview = null;
     pageThumbs = {};
     spaceAudit = null;
     fauxRedactionAudit = null;
@@ -432,18 +424,25 @@
           break;
         }
         case 'pdf.compress': {
+          batchResults = [];
+          compressedPreview = null;
+          const limit = targetMode ? Math.round(targetMb * 1_000_000) : undefined;
+          if (targetMode && (!limit || limit < 1 || !Number.isSafeInteger(limit))) throw new Error('Indiquez une taille positive en Mo.');
+          const engine = !targetMode && pdfCompressLevel === 'lossless' ? 'native' : pdfCompressEngine;
           const useReplace = replaceOriginal && canReplaceInPlace;
           if (files.length === 1) {
             const out = useReplace
               ? null
               : await pickOutputFile(defaultCompressedName(files[0]), 'pdf');
             if (!useReplace && !out) break;
+            const originalPage = previewPageNum;
+            const before = previewImageUrl;
             const r = await api.pdfCompress(
               files[0],
               out,
               useReplace,
               pdfCompressLevel,
-              pdfCompressEngine
+              engine, limit
             );
             lastOutputPath = r.outputPath;
             lastCompressReport = {
@@ -458,12 +457,18 @@
               engineUsed: r.engineUsed ?? 'Natif Rust + ObjStm',
             };
             resultText =
-              r.savedPercent > 0
-                ? `Votre PDF est désormais ${r.savedPercent}% plus petit (${fmtBytes(r.originalBytes)} → ${fmtBytes(r.compressedBytes)}) → ${r.outputPath}`
-                : `PDF optimisé (${fmtBytes(r.compressedBytes)} — taille minimale atteinte) → ${r.outputPath}`;
+              r.compressedBytes < r.originalBytes
+                ? `Votre PDF est désormais ${r.savedPercent || '< 0,1'} % plus petit (${fmtBytes(r.originalBytes)} → ${fmtBytes(r.compressedBytes)}) → ${r.outputPath}`
+                : `PDF optimisé (${fmtBytes(r.compressedBytes)} — aucun gain avec ce réglage) → ${r.outputPath}`;
+            if (before && r.compressedBytes < r.originalBytes) {
+              const after = await api.pdfPreviewPage(r.outputPath, originalPage, 96).catch(() => null);
+              if (after) compressedPreview = {before,after:after.dataUrl,page:originalPage};
+            }
+            if (limit) resultText = (r.compressedBytes <= limit ? 'Cible atteinte. ' : 'Cible dépassée. ') + resultText;
           } else {
             const dir = useReplace ? null : await pickOutputDir();
             if (!useReplace && !dir) break;
+            let misses = 0;
             let origSum = 0;
             let compSum = 0;
             let prunedSum = 0;
@@ -471,16 +476,21 @@
             let dedupSum = 0;
             let bwSum = 0;
             let lastOut = files[0];
-            let engineLabel = 'Hybride Auto';
+            const engines = new Set<string>();
             for (const src of files) {
-              const out = useReplace ? null : `${dir}\\${defaultCompressedName(src)}`;
+              const out = useReplace ? null : await join(dir!, defaultCompressedName(src));
               const r = await api.pdfCompress(
                 src,
                 out,
                 useReplace,
                 pdfCompressLevel,
-                pdfCompressEngine
+                engine, limit, true
               );
+              batchResults.push({
+                name: src.split(/[\\/]/).pop() || src, path:r.outputPath,
+                before:r.originalBytes, after:r.compressedBytes, target:limit, engine:r.engineUsed || 'Rust'
+              });
+              if (limit && r.compressedBytes > limit) misses++;
               origSum += r.originalBytes;
               compSum += r.compressedBytes;
               prunedSum += r.prunedObjects;
@@ -488,7 +498,7 @@
               dedupSum += r.dedupedObjects ?? 0;
               bwSum += r.monochromeConverted ?? 0;
               lastOut = r.outputPath;
-              engineLabel = r.engineUsed ?? engineLabel;
+              engines.add(r.engineUsed ?? 'Natif');
             }
             const pct =
               origSum > 0 && compSum < origSum
@@ -504,9 +514,10 @@
               optimizedImages: imgSum,
               dedupedObjects: dedupSum,
               monochromeConverted: bwSum,
-              engineUsed: engineLabel,
+              engineUsed: [...engines].join(' / '),
             };
             resultText = `${files.length} PDF compressé(s) (${fmtBytes(origSum)} → ${fmtBytes(compSum)}, -${pct}%) → ${dir ?? 'remplacement sur place'}`;
+            if (limit) resultText = (files.length - misses) + '/' + files.length + ' sous la limite. ' + resultText;
           }
           break;
         }
@@ -595,7 +606,11 @@
         }
         case 'pdf.security': {
           const useReplace = replaceOriginal && canReplaceInPlace;
-          if (secMode === 'protect') {
+          if (secMode !== 'unlock') {
+            if (secMode === 'change' && (!unlockPassword || !userPassword.trim())) {
+              appStore.notify('warning', 'Indiquez les mots de passe actuel et nouveau.');
+              break;
+            }
             if (!userPassword && !ownerPassword) {
               appStore.notify('warning', 'Saisissez au moins un mot de passe');
               break;
@@ -609,10 +624,11 @@
               ownerPassword,
               useReplace,
               allowPrint,
-              allowCopy
+              allowCopy,
+              secMode === 'change' ? unlockPassword : null
             );
             lastOutputPath = r.outputPath;
-            resultText = `PDF chiffré en AES-128 (${r.pageCount} pages) → ${r.outputPath}`;
+            resultText = `${secMode === 'change' ? 'Mot de passe modifié' : 'PDF chiffré en AES-128'} → ${r.outputPath}`;
           } else {
             if (!unlockPassword) {
               appStore.notify('warning', 'Saisissez le mot de passe du document');
@@ -622,8 +638,9 @@
             if (!useReplace && !out) break;
             const r = await api.pdfUnlock(files[0], out, unlockPassword, useReplace);
             lastOutputPath = r.outputPath;
-            resultText = `PDF déverrouillé (${r.pageCount} pages) → ${r.outputPath}`;
+            resultText = `PDF déverrouillé → ${r.outputPath}`;
           }
+          userPassword = ownerPassword = unlockPassword = '';
           break;
         }
         case 'pdf.redact': {
@@ -705,6 +722,8 @@
       resultText = null;
       lastOutputPath = null;
       lastCompressReport = null;
+      batchResults = [];
+      compressedPreview = null;
       previewText = null;
       compareReport = null;
       inspection = null;
@@ -829,39 +848,63 @@
           {/each}
         </div>
       {:else if tool.id === 'pdf.compress'}
-        <div class="ilove-section-head">
-          <strong>Niveau de compression (style iLovePDF)</strong>
-          <span>Moteur hybride PdfCraft (/ObjStm PDF 1.5) + Ghostscript sans gonflement</span>
+        <div class="compress-section-head">
+          <strong>Compression PDF</strong>
+          <span>Le fichier d’origine est conservé si le résultat est plus lourd.</span>
         </div>
-        <div class="ilove-cards" role="radiogroup" aria-label="Niveau de compression PDF">
-          {#each iloveCompressModes as mode}
+        <label class="replace-toggle" class:active={targetMode}>
+          <input type="checkbox" bind:checked={targetMode} disabled={busy} />
+          <strong>Viser une taille par fichier</strong>
+        </label>
+        {#if targetMode}
+          <label class="field">
+            <span>Taille maximale souhaitée en Mo (1 Mo = 1 000 000 octets)</span>
+            <input class="input" type="number" min="0.001" step="any" bind:value={targetMb} disabled={busy} />
+            <span class="target-presets">
+              {#each [0.2,0.5,1,2,5,10] as amount}
+                <button type="button" class="btn btn-xs" class:btn-primary={amount===targetMb} class:btn-secondary={amount!==targetMb}
+                  disabled={busy} onclick={()=>targetMb=amount}>{amount<1?amount*1000+' Ko':amount+' Mo'}</button>
+              {/each}
+            </span>
+            <span>Jusqu’à cinq essais, de la meilleure qualité au poids minimal. Si la cible est inaccessible, le plus petit résultat valide est conservé.</span>
+          </label>
+        {:else}
+        <div class="compress-cards" role="radiogroup" aria-label="Niveau de compression PDF">
+          {#each compressionModes as mode}
             <button
               type="button"
-              class="ilove-card"
+              class="compress-card"
+              disabled={busy}
               class:active={pdfCompressLevel === mode.id}
               role="radio"
               aria-checked={pdfCompressLevel === mode.id}
               onclick={() => (pdfCompressLevel = mode.id)}
             >
-              <div class="ilove-card-top">
-                <span class="ilove-radio"><i></i></span>
-                <span class="ilove-card-title">{mode.title}</span>
-                <span class="ilove-pill" class:accent={mode.id === 'recommended'}>{mode.badge}</span>
+              <div class="compress-card-top">
+                <span class="compress-radio"><i></i></span>
+                <span class="compress-card-title">{mode.title}</span>
+                <span class="compress-pill" class:accent={mode.id === 'recommended'}>{mode.badge}</span>
               </div>
-              <p class="ilove-card-sub">{mode.subtitle}</p>
-              <span class="ilove-card-spec">{mode.spec}</span>
+              <p class="compress-card-sub">{mode.subtitle}</p>
+              <span class="compress-card-spec">{mode.spec}</span>
             </button>
           {/each}
         </div>
+        {/if}
         <div class="opt-grid">
           <label class="field">
             <span>Moteur d’optimisation</span>
-            <select class="select" bind:value={pdfCompressEngine}>
-              <option value="auto">Hybride Auto (Natif Rust + Ghostscript → plus petit fichier)</option>
-              <option value="native">Natif Rust pur (PdfCraft DPI + N&amp;B 1-bit + /ObjStm)</option>
-              <option value="ghostscript">Ghostscript Pro (-dPDFSETTINGS + sous-ensembles polices)</option>
+            {#if !targetMode && pdfCompressLevel === 'lossless'}
+              <span>Rust · sans réencodage JPEG</span>
+            {:else}
+            <select class="select" disabled={busy} bind:value={pdfCompressEngine}>
+              <option value="auto">Automatique · Rust et Ghostscript si disponible</option>
+              <option value="native">Rust · moteur intégré</option>
+              <option value="ghostscript">Ghostscript · compression avancée</option>
             </select>
+            {/if}
           </label>
+          {#if files.length <= 1 && !replaceOriginal}
           <label class="field">
             <span>Nom personnalisé en sortie (optionnel)</span>
             <input
@@ -871,6 +914,7 @@
               bind:value={customOutputName}
             />
           </label>
+          {/if}
         </div>
         {#if spaceAudit && spaceAudit.categories.length > 0}
           <div class="audit-card">
@@ -1014,12 +1058,18 @@
             <span>Action sécurité PDF</span>
             <select class="select" bind:value={secMode}>
               <option value="protect">Protéger par mot de passe (AES-128)</option>
+              <option value="change">Changer le mot de passe</option>
               <option value="unlock">Déverrouiller un PDF protégé</option>
             </select>
           </label>
-          {#if secMode === 'protect'}
+          {#if secMode === 'change'}
+            <label class="field"><span>Mot de passe actuel</span>
+              <input class="input" type="password" autocomplete="off" bind:value={unlockPassword} />
+            </label>
+          {/if}
+          {#if secMode !== 'unlock'}
             <label class="field">
-              <span>Mot de passe ouverture (utilisateur)</span>
+              <span>{secMode === 'change' ? 'Nouveau mot de passe d’ouverture' : 'Mot de passe ouverture (utilisateur)'}</span>
               <input class="input" type="password" placeholder="Requis à l’ouverture" bind:value={userPassword} />
             </label>
             <label class="field">
@@ -1139,7 +1189,7 @@
         </div>
       {/if}
 
-      {#if estimate}
+      {#if estimate && (tool.id !== 'pdf.compress' || (!targetMode && pdfCompressLevel === 'recommended'))}
         <div class="estimate-card">
           <div class="estimate-head">
             <span>Aperçu estimé avant validation</span>
@@ -1153,7 +1203,7 @@
               <span>· {pageOrder.length} page(s) conservée(s)</span>
             {/if}
           </div>
-          {#if tool.id === 'pdf.compress' && estimate.inputBytes > 0}
+          {#if tool.id === 'pdf.compress' && !targetMode && pdfCompressLevel === 'recommended' && estimate.inputBytes > 0}
             <SizeDeltaBanner
               beforeBytes={estimate.inputBytes}
               afterBytes={Math.round((estimate.estimatedMinBytes + estimate.estimatedMaxBytes) / 2)}
@@ -1184,11 +1234,25 @@
         </button>
       </div>
 
+      {#if tool.id === 'pdf.compress' && batchResults.length}
+        <section class="batch-results">
+          <strong>Résultats · {batchResults.length} / {files.length}</strong>
+          {#each batchResults as item}
+            <button type="button" title={item.path} onclick={()=>api.revealInExplorer(item.path)}>
+              <span>{item.name}<small>{item.engine}</small></span>
+              <span class="tabular-nums">{fmtBytes(item.before)} → {fmtBytes(item.after)}
+                {#if item.target}<small class:miss={item.after>item.target}>{item.after>item.target?'Cible dépassée':'Cible atteinte'}</small>{/if}
+              </span>
+              <FolderOpen size={16}/>
+            </button>
+          {/each}
+        </section>
+      {/if}
       {#if resultText}
         {#if lastCompressReport}
-          <div class="ilove-result-card">
-            <div class="ilove-ring-wrap" aria-label="Pourcentage économisé">
-              <svg viewBox="0 0 84 84" class="ilove-ring">
+          <div class="compress-result-card">
+            <div class="compress-ring-wrap" aria-label="Pourcentage économisé">
+              <svg viewBox="0 0 84 84" class="compress-ring">
                 <circle class="ring-track" cx="42" cy="42" r={RING_R} />
                 <circle
                   class="ring-fill"
@@ -1199,32 +1263,35 @@
                   stroke-dashoffset={ringDashOffset(lastCompressReport.savedPercent)}
                 />
               </svg>
-              <div class="ilove-ring-text">
+              <div class="compress-ring-text">
                 <strong class="tabular-nums">{Math.round(lastCompressReport.savedPercent)}%</strong>
                 <span>ÉCON.</span>
               </div>
             </div>
-            <div class="ilove-result-body">
+            <div class="compress-result-body">
               <h3>
-                {#if lastCompressReport.savedPercent > 0}
-                  Votre PDF est désormais {lastCompressReport.savedPercent}% plus petit !
+                {#if lastCompressReport.compressedBytes < lastCompressReport.originalBytes}
+                  Réduction de {lastCompressReport.savedPercent || '< 0,1'} %
                 {:else}
-                  Ce PDF est déjà optimisé au maximum
+                  Aucun gain avec ces réglages
                 {/if}
               </h3>
-              <p class="ilove-result-sub tabular-nums">
+              <p class="compress-result-sub tabular-nums">
                 <strong>{fmtBytes(lastCompressReport.originalBytes)}</strong>
                 <span>→</span>
                 <strong class="saved">{fmtBytes(lastCompressReport.compressedBytes)}</strong>
-                <span class="ilove-engine-tag">{lastCompressReport.engineUsed}</span>
+                <span class="compress-engine-tag">{lastCompressReport.engineUsed}</span>
               </p>
-              <div class="ilove-stats-row">
+              {#if !lastCompressReport.engineUsed.startsWith("Ghostscript")}
+              <div class="compress-stats-row">
                 <span>{lastCompressReport.optimizedImages} image(s) ré-échantillonnée(s)</span>
                 <span>{lastCompressReport.monochromeConverted} scan(s) N&amp;B 1-bit</span>
                 <span>{lastCompressReport.dedupedObjects} doublon(s) dédupliqué(s)</span>
                 <span>{lastCompressReport.prunedObjects} objet(s) purgé(s)</span>
               </div>
-              <div class="ilove-chain-row">
+              {/if}
+              {#if files.length === 1}
+              <div class="compress-chain-row">
                 <span class="chain-label">Continuer avec ce PDF vers :</span>
                 <button
                   type="button"
@@ -1275,8 +1342,16 @@
                   Convertir
                 </button>
               </div>
+              {/if}
             </div>
           </div>
+        {/if}
+        {#if compressedPreview && lastCompressReport}
+          <BeforeAfterSlider
+            beforeSrc={compressedPreview.before} afterSrc={compressedPreview.after}
+            beforeMeta={'Page ' + compressedPreview.page + ' · ' + fmtBytes(lastCompressReport.originalBytes)}
+            afterMeta={'Page ' + compressedPreview.page + ' · ' + fmtBytes(lastCompressReport.compressedBytes)}
+          />
         {/if}
         <div class="result-banner">
           <CheckCircle2 size={16} />
@@ -1321,6 +1396,14 @@
 {/if}
 
 <style>
+  .target-presets {display:flex;flex-wrap:wrap;gap:6px}
+  .batch-results {display:grid; gap:6px; margin-top:16px}
+  .batch-results button {display:grid;grid-template-columns:1fr auto 18px;gap:12px;padding:12px;align-items:center;text-align:start;border-radius:var(--radius-sm);background:var(--bg-input)}
+  .batch-results button:hover {background:var(--bg-card-hover)}
+  .batch-results span {overflow-wrap:anywhere;min-width:0}
+  .batch-results small {display:block;color:var(--text-secondary)}
+  .batch-results .miss {color:var(--warning)}
+
   .workbench {
     max-width: 980px;
     margin: 0 auto;
@@ -1705,7 +1788,7 @@
     gap: 3px;
   }
 
-  .ilove-section-head {
+  .compress-section-head {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
@@ -1713,24 +1796,24 @@
     gap: 8px;
     font-size: 13px;
   }
-  .ilove-section-head span {
+  .compress-section-head span {
     font-size: 12px;
     color: var(--text-secondary);
   }
 
-  .ilove-cards {
+  .compress-cards {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit,minmax(min(260px,100%),1fr));
     gap: 10px;
   }
 
   @media (max-width: 780px) {
-    .ilove-cards {
+    .compress-cards {
       grid-template-columns: 1fr;
     }
   }
 
-  .ilove-card {
+  .compress-card {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -1742,24 +1825,24 @@
     text-align: left;
     transition: border-color var(--transition-fast), background var(--transition-fast), transform var(--transition-fast);
   }
-  .ilove-card:hover {
+  .compress-card:hover {
     border-color: var(--accent);
     transform: translateY(-1px);
   }
-  .ilove-card.active {
+  .compress-card.active {
     border-color: var(--accent);
     background: color-mix(in srgb, var(--accent-soft) 58%, var(--bg-elevated));
     box-shadow: 0 6px 20px rgba(234, 88, 12, 0.14);
   }
 
-  .ilove-card-top {
+  .compress-card-top {
     width: 100%;
     display: flex;
     align-items: center;
     gap: 8px;
   }
 
-  .ilove-radio {
+  .compress-radio {
     width: 16px;
     height: 16px;
     border-radius: 999px;
@@ -1768,27 +1851,27 @@
     place-items: center;
     flex-shrink: 0;
   }
-  .ilove-card.active .ilove-radio {
+  .compress-card.active .compress-radio {
     border-color: var(--accent);
   }
-  .ilove-radio i {
+  .compress-radio i {
     width: 8px;
     height: 8px;
     border-radius: 999px;
     background: transparent;
   }
-  .ilove-card.active .ilove-radio i {
+  .compress-card.active .compress-radio i {
     background: var(--accent);
   }
 
-  .ilove-card-title {
+  .compress-card-title {
     font-size: 13px;
     font-weight: 700;
     color: var(--text-primary);
     flex: 1;
   }
 
-  .ilove-pill {
+  .compress-pill {
     font-size: 10.5px;
     font-weight: 600;
     padding: 2px 7px;
@@ -1796,22 +1879,22 @@
     background: var(--bg-soft);
     color: var(--text-secondary);
   }
-  .ilove-pill.accent {
+  .compress-pill.accent {
     background: var(--accent-soft);
     color: var(--accent);
   }
 
-  .ilove-card-sub {
+  .compress-card-sub {
     margin: 0;
     font-size: 12px;
     color: var(--text-primary);
   }
-  .ilove-card-spec {
+  .compress-card-spec {
     font-size: 11px;
     color: var(--text-secondary);
   }
 
-  .ilove-result-card {
+  .compress-result-card {
     display: flex;
     align-items: center;
     gap: 18px;
@@ -1822,13 +1905,13 @@
     flex-wrap: wrap;
   }
 
-  .ilove-ring-wrap {
+  .compress-ring-wrap {
     position: relative;
     width: 84px;
     height: 84px;
     flex-shrink: 0;
   }
-  .ilove-ring {
+  .compress-ring {
     width: 84px;
     height: 84px;
     transform: rotate(-90deg);
@@ -1845,7 +1928,7 @@
     stroke-linecap: round;
     transition: stroke-dashoffset 0.55s ease-out;
   }
-  .ilove-ring-text {
+  .compress-ring-text {
     position: absolute;
     inset: 0;
     display: flex;
@@ -1854,30 +1937,30 @@
     justify-content: center;
     line-height: 1.05;
   }
-  .ilove-ring-text strong {
+  .compress-ring-text strong {
     font-size: 17px;
     color: var(--text-primary);
   }
-  .ilove-ring-text span {
+  .compress-ring-text span {
     font-size: 9px;
     letter-spacing: 0.06em;
     color: var(--text-secondary);
     font-weight: 700;
   }
 
-  .ilove-result-body {
+  .compress-result-body {
     flex: 1;
     min-width: 240px;
     display: flex;
     flex-direction: column;
     gap: 7px;
   }
-  .ilove-result-body h3 {
+  .compress-result-body h3 {
     margin: 0;
     font-size: 15px;
     color: var(--text-primary);
   }
-  .ilove-result-sub {
+  .compress-result-sub {
     margin: 0;
     display: flex;
     align-items: center;
@@ -1886,24 +1969,24 @@
     font-size: 13px;
     color: var(--text-secondary);
   }
-  .ilove-result-sub .saved {
+  .compress-result-sub .saved {
     color: var(--success, #10b981);
   }
-  .ilove-engine-tag {
+  .compress-engine-tag {
     font-size: 11px;
     padding: 2px 8px;
     border-radius: 999px;
     background: var(--bg-soft);
     color: var(--text-secondary);
   }
-  .ilove-stats-row {
+  .compress-stats-row {
     display: flex;
     flex-wrap: wrap;
     gap: 6px 14px;
     font-size: 11.5px;
     color: var(--text-secondary);
   }
-  .ilove-chain-row {
+  .compress-chain-row {
     display: flex;
     align-items: center;
     flex-wrap: wrap;

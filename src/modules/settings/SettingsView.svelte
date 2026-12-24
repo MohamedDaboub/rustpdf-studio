@@ -411,7 +411,7 @@
           <label class="field">
             <span>FFmpeg (Vidéo / Audio)</span>
             <div class="input-with-btn">
-              <input class="input font-mono" type="text" placeholder="Auto (PATH / Terminal)" bind:value={draft.ffmpegPath} />
+              <input class="input font-mono" type="text" placeholder="Auto (intégré ou système)" bind:value={draft.ffmpegPath} />
               <button type="button" class="btn btn-secondary" onclick={() => pickBinary('ffmpegPath')}>
                 <FolderOpen size={14} />
               </button>
@@ -420,7 +420,7 @@
           <label class="field">
             <span>LibreOffice (soffice)</span>
             <div class="input-with-btn">
-              <input class="input font-mono" type="text" placeholder="Auto (PATH / Terminal)" bind:value={draft.libreofficePath} />
+              <input class="input font-mono" type="text" placeholder="Auto (intégré ou système)" bind:value={draft.libreofficePath} />
               <button type="button" class="btn btn-secondary" onclick={() => pickBinary('libreofficePath')}>
                 <FolderOpen size={14} />
               </button>
@@ -429,7 +429,7 @@
           <label class="field">
             <span>Tectonic (LaTeX)</span>
             <div class="input-with-btn">
-              <input class="input font-mono" type="text" placeholder="Auto (PATH / Terminal)" bind:value={draft.tectonicPath} />
+              <input class="input font-mono" type="text" placeholder="Auto (intégré ou système)" bind:value={draft.tectonicPath} />
               <button type="button" class="btn btn-secondary" onclick={() => pickBinary('tectonicPath')}>
                 <FolderOpen size={14} />
               </button>
@@ -438,7 +438,7 @@
           <label class="field">
             <span>Tesseract OCR</span>
             <div class="input-with-btn">
-              <input class="input font-mono" type="text" placeholder="Auto (PATH / Terminal)" bind:value={draft.tesseractPath} />
+              <input class="input font-mono" type="text" placeholder="Intégré sur Windows x64 · chemin facultatif" bind:value={draft.tesseractPath} />
               <button type="button" class="btn btn-secondary" onclick={() => pickBinary('tesseractPath')}>
                 <FolderOpen size={14} />
               </button>
@@ -447,7 +447,7 @@
           <label class="field">
             <span>Ghostscript (PDF/A)</span>
             <div class="input-with-btn">
-              <input class="input font-mono" type="text" placeholder="Auto (PATH / Terminal)" bind:value={draft.ghostscriptPath} />
+              <input class="input font-mono" type="text" placeholder="Auto (intégré ou système)" bind:value={draft.ghostscriptPath} />
               <button type="button" class="btn btn-secondary" onclick={() => pickBinary('ghostscriptPath')}>
                 <FolderOpen size={14} />
               </button>

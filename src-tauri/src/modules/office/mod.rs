@@ -35,6 +35,18 @@ pub struct OfficeEnginesStatus {
 }
 
 pub fn office_status(settings: &AppSettings) -> OfficeEnginesStatus {
+    if crate::engines::version(&["soffice"]).is_some()
+        && !settings
+            .libreoffice_path
+            .as_deref()
+            .is_some_and(|p| Path::new(p.trim()).is_file())
+    {
+        return OfficeEnginesStatus {
+            native_rust_ready: true,
+            libreoffice_available: true,
+            libreoffice_path: None,
+        };
+    }
     let lo = resolve_binary(
         settings.libreoffice_path.as_deref(),
         &["soffice", "libreoffice"],
@@ -421,26 +433,44 @@ pub fn pdf_to_pdfa_gs(
     )
     .ok_or_else(|| AppError::MissingEngine {
         engine: "Ghostscript".into(),
-        install_hint: "winget install ArtifexSoftware.Ghostscript  |  brew install ghostscript"
-            .into(),
+        install_hint:
+            "Vérifiez les fichiers du moteur Ghostscript ou son chemin dans les paramètres.".into(),
     })?;
 
+    // Embed the built-in sRGB profile as the PDF/A output intent. This avoids
+    // granting filesystem access and preserves the source document's title.
+    const SRGB_INTENT: &str = r#"
+        [/_objdef {sRGB} /type /stream /OBJ pdfmark
+        [{sRGB} << /N 3 >> /PUT pdfmark
+        [{sRGB} (%rom%iccprofiles/srgb.icc) (r) file /PUT pdfmark
+        [/_objdef {intent} /type /dict /OBJ pdfmark
+        [{intent} << /Type /OutputIntent /S /GTS_PDFA1
+            /DestOutputProfile {sRGB} /OutputConditionIdentifier (sRGB)
+        >> /PUT pdfmark
+        [{Catalog} << /OutputIntents [ {intent} ] >> /PUT pdfmark
+    "#;
     let out = Command::new(gs)
+        .env_remove("GS_OPTIONS")
+        .env_remove("GS_DLL")
+        .env_remove("GS_LIB")
+        .env_remove("GS_FONTPATH")
         .args([
+            "-dSAFER",
             "-dPDFA=2",
             "-dBATCH",
             "-dNOPAUSE",
-            "-sColorConversionStrategy=UseDeviceIndependentColor",
+            "-sColorConversionStrategy=RGB",
             "-sDEVICE=pdfwrite",
             "-dPDFACompatibilityPolicy=1",
         ])
         .arg(format!("-sOutputFile={}", output_path.to_string_lossy()))
+        .args(["-c", SRGB_INTENT, "-f"])
         .arg(input)
         .output()
         .map_err(|e| AppError::Processing(format!("lancement Ghostscript échoué : {e}")))?;
 
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
+    let err = String::from_utf8_lossy(&out.stderr);
+    if !out.status.success() || err.contains("reverting to normal output") {
         return Err(AppError::Processing(format!(
             "Ghostscript PDF/A échoué : {err}"
         )));

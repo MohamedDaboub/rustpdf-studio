@@ -29,6 +29,12 @@
     {/await}
   {:else if appStore.activeSection === 'home'}
     <Dashboard />
+  {:else if appStore.activeSection === 'studio'}
+    {#await import('$lib/modules/studio/Studio.svelte')}
+      <div class="loading-view">Chargement de l’atelier…</div>
+    {:then module}
+      <module.default />
+    {/await}
   {:else if appStore.activeSection === 'all-tools'}
     <ToolsCatalog />
   {:else if appStore.activeSection === 'pdf'}

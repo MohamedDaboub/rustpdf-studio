@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag de release (ex: v0.9.3.3)'
+        description: 'Tag de release (ex: v0.9.4)'
         required: true
-        default: 'v0.9.3.3'
+        default: 'v0.9.4'
         type: string
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
       - name: Setup Rust stable
@@ -36,29 +36,36 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check offline tools and catalog
+        shell: pwsh
+        run: |
+          node --test scripts/documents.test.mjs scripts/transform.test.mjs scripts/development.test.mjs scripts/supplements.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/test-calculators.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/studio-catalog.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code -- docs/ATELIER.md
+
       - name: Verify Svelte & Rust tests
+        shell: pwsh
         run: |
           pnpm check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -X utf8 scripts/test-offline-templates.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cd src-tauri
           cargo test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --lib offline_windows_engines -- --ignored
 
       - name: Build Tauri MSI & Portable ZIP + SHA256SUMS
         shell: pwsh
         run: |
-          pnpm tauri build
-          $ver = (Get-Content package.json | ConvertFrom-Json).version
-          New-Item -ItemType Directory -Force -Path src-tauri/target/release/bundle/portable | Out-Null
-          $zip = "src-tauri/target/release/bundle/portable/RustPDF.Studio_${ver}_windows-x64-portable.zip"
-          Compress-Archive -Path "src-tauri/target/release/rustpdf-studio.exe" -DestinationPath $zip -Force
-          $msi = Get-ChildItem "src-tauri/target/release/bundle/msi/*_${ver}_*.msi" | Select-Object -First 1
-          if (-not $msi) { $msi = Get-ChildItem "src-tauri/target/release/bundle/msi/*.msi" | Sort-Object LastWriteTime -Descending | Select-Object -First 1 }
-          $sums = @()
-          if ($msi) {
-            $h = (Get-FileHash $msi.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            $sums += "$h  $($msi.Name.Replace(' ', '.'))"
-          }
-          $hz = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          $sums += "$hz  $(Split-Path $zip -Leaf)"
+          pnpm tauri build --bundles msi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/package-portable.ps1
+          $sums = ./scripts/verify-windows.ps1 | ForEach-Object { $_.Replace('RustPDF Studio_', 'RustPDF.Studio_') }
           $sums | Out-File -FilePath "src-tauri/target/release/bundle/SHA256SUMS.txt" -Encoding ascii
 
       - name: Determine Release Tag

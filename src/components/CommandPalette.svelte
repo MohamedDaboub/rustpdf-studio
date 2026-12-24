@@ -4,6 +4,7 @@
   import LucideIcon from './LucideIcon.svelte';
   import { Search, CornerDownLeft, Settings, FolderKanban, History, Cpu } from 'lucide-svelte';
 
+  import { actions, matches, matchesNative } from '$lib/modules/studio/catalog';
   let query = $state('');
   let inputEl = $state<HTMLInputElement | null>(null);
 
@@ -17,13 +18,7 @@
   let filteredTools = $derived.by(() => {
     const q = query.trim().toLowerCase();
     if (!q) return appStore.modules.slice(0, 8);
-    return appStore.modules.filter(
-      (m) =>
-        m.name.toLowerCase().includes(q) ||
-        m.description.toLowerCase().includes(q) ||
-        m.category.toLowerCase().includes(q) ||
-        m.id.toLowerCase().includes(q)
-    );
+    return appStore.modules.filter((m) => matchesNative(m, q));
   });
 
   function close() {
@@ -69,9 +64,20 @@
       </div>
 
       <div class="palette-results">
+        <button class="palette-item" onclick={() => {close();appStore.openStudio('',query)}}>
+          {tr(appStore.language,'studioTools')} · {actions.length} outils →
+        </button>
+        {#if query.trim()}
+          {#each actions.filter(item => matches(item,query)).slice(0,6) as item}
+            <button class="palette-item" onclick={() => {close();appStore.openStudio(item.name)}}>
+              <span class="palette-item-title">{item.name}</span>
+              <span class="palette-item-sub">{item.family}</span>
+            </button>
+          {/each}
+        {/if}
         <div class="palette-section-label">{tr(appStore.language, 'toolsModules')}</div>
         {#if filteredTools.length === 0}
-          <div class="palette-empty">Aucun outil trouvé pour « {query} ».</div>
+          <div class="palette-empty">Aucun module natif trouvé pour « {query} ».</div>
         {:else}
           {#each filteredTools as tool}
             <button type="button" class="palette-item" onclick={() => pickTool(tool.id)}>

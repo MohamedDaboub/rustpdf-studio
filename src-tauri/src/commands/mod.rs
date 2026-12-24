@@ -3,6 +3,8 @@ pub mod batch;
 pub mod image;
 pub mod latex;
 pub mod media;
+pub mod local_tools;
+pub mod ocr;
 pub mod office;
 pub mod pdf;
 pub mod projects;
@@ -357,4 +359,43 @@ pub async fn uninstall_app() -> AppResult<String> {
 pub async fn get_hardware_info(state: State<'_, AppState>) -> AppResult<SystemHardwareInfo> {
     let settings = state.current_settings();
     Ok(collect_hardware_info(&settings).await)
+}
+
+/// Keep the destination in the native save dialog. The webview sends only bytes and a suggested name.
+#[tauri::command]
+pub async fn export_studio_result(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> AppResult<bool> {
+    use tauri_plugin_dialog::DialogExt;
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
+        return Err(AppError::Validation("Résultat binaire attendu".into()));
+    };
+    let name = request
+        .headers()
+        .get("x-filename")
+        .and_then(|v| v.to_str().ok())
+        .filter(|s| {
+            !s.is_empty()
+                && s.len() <= 160
+                && s.bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"._- ".contains(&c))
+        })
+        .unwrap_or("resultat.txt")
+        .to_owned();
+    let data = data.clone();
+    tokio::task::spawn_blocking(move || {
+        let Some(file) = app.dialog().file().set_file_name(name).blocking_save_file() else {
+            return Ok(false);
+        };
+        let path = file
+            .into_path()
+            .map_err(|e| AppError::InvalidPath(e.to_string()))?;
+        let stage = crate::storage::StagingFile::for_target(&path)?;
+        std::fs::write(stage.path(), data)?;
+        stage.commit_and_replace(&path, &path, false)?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| AppError::Processing(e.to_string()))?
 }

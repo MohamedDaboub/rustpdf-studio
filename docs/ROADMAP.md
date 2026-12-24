@@ -4,6 +4,68 @@ Cette feuille de route suit l’évolution modulaire de **RustPDF Studio** en pr
 
 ---
 
+## v0.9.4 — Atelier local, compression PDF et moteurs Windows intégrés
+
+[Guide de la version Windows](NOTES-0.9.4.md) · [Retrouver les 552 usages examinés](CORRESPONDANCES.md)
+
+### Moteurs Windows x64 intégrés
+
+- [x] Distribuer FFmpeg et FFprobe 9.1, Ghostscript 10.07.1, LibreOffice 26.8.4, Tectonic 0.17.0 et TinyTeX 2026.12.04 avec le MSI et le ZIP portable. Conserver Tesseract 5.4 et les modèles français, anglais et arabe dans l’exécutable.
+- [x] Vérifier les archives par SHA-256 avant extraction, mutualiser chaque moteur pendant la session et libérer les dossiers à la fermeture normale.
+- [x] Activer la compilation Tectonic sans téléchargement, indiquer les paquets inclus et préserver les chemins personnalisés.
+- [x] Intégrer le profil sRGB à l’export PDF/A et contrôler la présence des métadonnées.
+- [x] Compiler les 12 modèles avec Tectonic hors ligne et un article français avec pdfLaTeX et XeLaTeX. Utiliser EUR sur le modèle de facture pour éviter une dépendance à une police absente.
+- [x] Tester les conversions DOCX, XLSX et PPTX avec le moteur allégé en contrôlant le texte et le nombre de pages des PDF.
+- [ ] Valider le MSI sur une machine Windows vierge, mesurer le premier démarrage de LibreOffice sur disque lent et vérifier les exports avec veraPDF.
+- [ ] Étendre les ressources TeX selon les projets rencontrés. Biber et Inkscape restent externes.
+- [ ] Préparer les paquets macOS et Linux et vérifier les conditions de redistribution de chaque composant avant publication.
+
+### Fonctions intégrées
+
+- **Atelier local** — 508 entrées dans [12 familles](ATELIER.md), recherche par nom et usage, favoris, historique des 18 derniers outils et accès depuis la palette globale. Les 46 fiches natives restent disponibles. Le catalogue est produit à partir du code par `node scripts/studio-catalog.mjs`.
+- **PDF numérisés** — redressement automatique des scans, repérage et retrait des pages visuellement blanches, OCR multipage avec couche de texte invisible et export TXT. Sur Windows x64, l’exécutable inclut Tesseract 5, sa police PDF et les modèles français, anglais et arabe. Les images, le PDF recherchable et le PDF vers Word utilisent le même moteur local.
+- **Recherche documentaire** — détection statistique de la langue sur du texte ou par page PDF et recherche dans plusieurs documents avec export des extraits. Les requêtes ignorent la casse et les accents.
+- **Protection et compression** — changement du mot de passe avec le mot de passe actuel, vérification du nombre de pages à la réouverture et correction du chargement des PDF protégés. Le bilan de compression et la cible utilisent tous deux des unités décimales.
+- **Compression PDF** — quatre profils manuels et un mode avec objectif en octets. Jusqu’à cinq essais, dont un palier intermédiaire compact. Optimisation des flux Flate, retrait de l’enveloppe ASCII85 pour les images JPEG et Flate compatibles, déduplication avant rééchantillonnage et contrôle des dictionnaires de flux. Réouverture des résultats, contrôle du nombre de pages et écriture par fichier intermédiaire.
+- **Bilan de compression** — comparaison avant/après de la page sélectionnée pour un seul PDF réduit. En lot, poids, moteur, respect de la limite et accès au dossier par fichier.
+- **Lecture et édition PDF** — recherche dans le texte présent, zoom, présentation, capture PNG, texte sur la page, surlignage et stylo. Export d’une copie annotée. Champs de formulaire, imposition en livret, planches, pages paires ou impaires, marges et pièces jointes.
+- **Éditeurs** — Markdown, HTML et CSS avec aperçu isolé, tableur CSV/TSV/JSON, dessin pixel par pixel. Les autres actions utilisent un formulaire commun avec import, aperçu, copie ou export selon le résultat.
+- **Diagnostic PDF** — répartition du poids des flux, extraction des images JPEG intégrées, inventaire des annotations et comptage des mots par page. Deux outils retirent respectivement les annotations Watermark et les blocs Artifact explicitement marqués Watermark.
+- **Images** — conversions, effets, montage modifiable au format `.calques.zip`, retouche au tampon et restauration des zones peintes au pinceau. Rotation, recadrage et compression par lot dans une archive ZIP.
+- **Médias** — inspection, captures, miniatures vidéo, export de séquences GIF, ajustement du volume, du tempo et de la hauteur.
+- **Développement** — éditeur JSON avec arborescence et recherche, comparaison Markdown avec sortie diff, console QuickJS isolée, client HTTP sur la machine locale, génération et conversion de requêtes sous forme de code, interprétation de User-Agent et exemples JWT.
+- **Autres familles** — création de visuels, génération de documents et codes, calculs, texte, données, clés RSA et SSH, configuration TOTP de démonstration et gestion de fichiers.
+
+### Compléments de la version 0.9.4
+
+- **OCR automatique** — première lecture multilingue et seconde lecture ciblée si la page donne une indication suffisante. Le mode manuel permet de forcer une ou plusieurs langues.
+- **Correction visuelle PDF** — sélection d’une ligne existante, texte, taille, couleur et fond personnalisés. Restauration d’une zone répétée sur les pages choisies, avec interpolation des bords, remplissage ou masque de couleur.
+- **Restauration photo** — choix entre reconstruction par motifs et lissage. Réglage de la taille des motifs et de la distance de recherche, annulation et export PNG.
+- **Calcul et design** — graphique de deux fonctions, tableau CSV et image PNG, textures de bruit CSS et conversion PNG vers CSS. Estimation de l’énergie par portion et de la dépense journalière avec un facteur d’activité ajustable.
+- **JSON** — sélection par clés, indices positifs ou négatifs, jokers et descente récursive.
+
+### Limites connues et suites à planifier
+
+- Les entrées mesurent les écrans du catalogue. Certaines fonctions sont regroupées et les registres se recoupent. La parité outil par outil reste à vérifier. Les filigranes PDF sans balise ou fusionnés dans les pixels restent hors de portée du retrait automatique. Il faut sélectionner la zone à corriger. Les motifs complexes exigent des pixels voisins exploitables. Les corrections visuelles PDF recouvrent le contenu original et ne suppriment aucune donnée confidentielle.
+- Le client HTTP cible uniquement un service sur `127.0.0.1`, sans proxy ni suivi des redirections. La console exécute du JavaScript synchrone sans accès au navigateur, à Tauri, au réseau ni aux fichiers.
+- L’annotation ajoute une image transparente à la copie. Le texte d’origine reste disponible. L’outil de censure dédié reste nécessaire pour retirer des informations. Vérifier les pages très claires avant leur suppression. Les scans nécessitent un passage OCR avant recherche.
+- La traduction anglaise et arabe de tous les nouveaux formulaires, les essais de capture sur périphériques réels et la validation systématique des codecs par plateforme restent à faire.
+- L’OCR embarqué cible Windows x64. Les autres plateformes conservent le moteur système. Les textes courts ou mixtes gardent la reconnaissance multilingue lorsque le résultat est incertain. Une ligne arabe isolée en très grands caractères a produit un résultat vide lors des essais. Étendre les tests aux tailles extrêmes et aux écritures mixtes.
+- Le sélecteur JSONPath ne gère pas les filtres ni les tranches. Les courbes échantillonnées peuvent omettre des discontinuités. Les JWT et le TOTP restent des exemples de développement.
+
+### Prochaines validations
+
+Les contrôles locaux couvrent le chargement du moteur embarqué sans le chemin du Tesseract système, l’OCR image, le PDF avec texte invisible et le PDF vers Word. Le scénario de trois pages vérifie le rendu de la copie et l’absence de double indexation lors d’un second passage.
+
+- Compléter le [tableau de correspondance](CORRESPONDANCES.md) par des scénarios de validation pour les usages regroupés. Vérifier en priorité la fidélité des conversions bureautiques, les limites du calcul scientifique et les retouches sur fonds complexes.
+- Étendre les [cinq essais de compression](NOTES-0.9.4.md) à des scans réels, aux profils colorimétriques et aux formulaires complexes. Mesurer la mémoire et le temps par profil.
+- Ajouter des essais de bout en bout avec les boîtes de dialogue natives, dont le remplacement explicite, l’annulation et les noms de fichiers en double.
+- Ajouter une vérification automatique de l’accessibilité clavier et des dispositions droite à gauche sur les nouveaux écrans.
+
+---
+
+## Historique et étapes prévues
+
 ## v0.1.0 — Socle complet & Suite multi-domaines *(Accompli)*
 - **Fondation Tauri 2 + Svelte 5 + SQLite** : démarrage rapide sans chargement des moteurs lourds, registre de modules paresseux (`ModuleRegistry` + `import()` Vite), file de tâches bornée (`Semaphore` + `CancelToken`), thème sombre *Darkroom Precision Studio* & thème clair *Archival Paper*, palette globale `Ctrl+K`.
 - **PDF natif Rust (`lopdf` + `hayro`)** : fusion, division/extraction, réorganisation/suppression/rotation/rognage, compression FlateDecode + purge d'objets, filigrane/numéros/tampons image, métadonnées, export texte/Markdown/HTML, extraction d'images, PDF → Images (`hayro`), Images → PDF.
@@ -146,10 +208,6 @@ Cette feuille de route suit l’évolution modulaire de **RustPDF Studio** en pr
 
 ---
 
-## v0.9.4 — OCR PDF Interrogeable & Recherche Plein Texte *(Pré-v1.0)*
-- Transformation automatique de scans PDF en **PDF interrogeable (couche texte OCR invisible)** multi-langues (`FR` / `EN` / `AR`).
-- Détection de langue, correction d’inclinaison (*deskew*) et nettoyage de contraste avant OCR.
-
 ## v0.9.5 — Workflows Automatisés & Dossiers Surveillés *(Pré-v1.0)*
 - **Pipelines personnalisés** (ex. *Compresser PDF → Ajouter Filigrane → Protéger AES-128* en 1 clic).
 - **Dossiers surveillés (Watch Folders)** : traitement automatique des fichiers déposés dans un dossier local.
@@ -160,7 +218,7 @@ Cette feuille de route suit l’évolution modulaire de **RustPDF Studio** en pr
 
 ## v0.9.7 — Signature Cryptographique PAdES / X.509 & Édition AcroForm *(Pré-v1.0)*
 - Support des certificats `.p12`/`.pfx` pour signature cryptographique vérifiable (PAdES).
-- Remplissage, création et aplatissement de formulaires PDF interactifs (**AcroForm**) + surlignage/annotations vectorielles.
+- Création visuelle de champs AcroForm, édition avancée et annotations vectorielles modifiables. La 0.9.4 permet déjà le remplissage de champs courants et leur aplatissement.
 
 ## v0.9.8 — Optimisation Mémoire, Démarrage Instantané & Benchmarks *(Pré-v1.0)*
 - Profils d’utilisation basse RAM pour PC anciens (2015–2017) et cache persistant des miniatures.
@@ -220,7 +278,7 @@ Cette feuille de route suit l’évolution modulaire de **RustPDF Studio** en pr
 
 ---
 
-## v1.0.0 — Consolidation Multi-OS & Distribution *(Prochaine étape)*
+## v1.0.0 — Consolidation Multi-OS & Distribution *(Prévu)*
 - **Tests E2E WebDriver Tauri** automatisés sur l’interface complète.
 - **Packaging multi-plateforme** : `.dmg` (macOS Universal) et `.AppImage` / `.deb` (Linux) via CI reproductible.
 - **Éditeur PDF interactif avancé** : annotations vectorielles, surlignage et édition de champs de formulaires AcroForm.

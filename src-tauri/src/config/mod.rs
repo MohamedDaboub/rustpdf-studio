@@ -180,6 +180,9 @@ pub fn resolve_binary(custom: Option<&str>, candidates: &[&str]) -> Option<PathB
             return Some(p);
         }
     }
+    if crate::engines::version(candidates).is_some() {
+        return crate::engines::resolve(candidates);
+    }
     for name in candidates {
         if let Ok(found) = which::which(name) {
             return Some(found);
@@ -510,6 +513,22 @@ fn probe_one(
     custom: Option<&str>,
     update_available: Option<String>,
 ) -> EngineProbe {
+    if spec.id == "tesseract" && crate::ocr_engine::BUNDLED && !custom.is_some_and(|p|std::path::Path::new(p.trim()).is_file()){
+        return EngineProbe {
+            id:spec.id.into(), name:"Tesseract OCR intégré".into(), available:true, path:None,
+            version:Some(crate::ocr_engine::VERSION.into()), size_mb:None, update_available:None,
+            install_method:"manual".into(), is_optional:false, required_for:spec.required_for.into(),
+            install_hint:"Français, anglais et arabe intégrés".into(),
+        };
+    }
+    if let Some(version) = crate::engines::version(spec.candidates).filter(|_| !custom.is_some_and(|p| std::path::Path::new(p.trim()).is_file())) {
+        return EngineProbe {
+            id: spec.id.into(), name: if spec.id == "pdflatex" { "TinyTeX intégré (pdfLaTeX et XeLaTeX)".into() } else { format!("{} intégré", spec.name) }, available: true, path: None,
+            version: Some(version.into()), size_mb: None, update_available: None,
+            install_method: "manual".into(), is_optional: spec.is_optional, required_for: spec.required_for.into(),
+            install_hint: "Fourni avec RustPDF Studio pour Windows x64".into(),
+        };
+    }
     let found = resolve_binary(custom, spec.candidates);
     let version = found
         .as_deref()
@@ -546,6 +565,27 @@ pub fn auto_detect_engines_via_terminal(mut settings: AppSettings) -> EngineAuto
     let mut found_count = 0usize;
 
     for spec in ENGINE_SPECS {
+        if let Some(version) = crate::engines::version(spec.candidates) {
+            match spec.id {
+                "ffmpeg" => settings.ffmpeg_path = None,
+                "libreoffice" => settings.libreoffice_path = None,
+                "ghostscript" => settings.ghostscript_path = None,
+                "tectonic" => settings.tectonic_path = None,
+                _ => {}
+            }
+            found_count += 1;
+            items.push(EngineDetectItem {
+                id: spec.id.into(), name: spec.name.into(), found: true, path: None,
+                version: Some(version.into()), source: "Intégré à RustPDF Studio".into()
+            });
+            continue;
+        }
+        if spec.id=="tesseract" && crate::ocr_engine::BUNDLED {
+            settings.tesseract_path = None;
+            found_count += 1;
+            items.push(EngineDetectItem {id:spec.id.into(), name:spec.name.into(),found:true,path:None,version:Some(crate::ocr_engine::VERSION.into()),source:"Intégré à RustPDF Studio".into()});
+            continue;
+        }
         let mut source = "Absent — non trouvé dans le terminal ni sur le système".to_string();
         let detected = if let Some(term_path) = find_via_terminal_command(spec.candidates) {
             source = "Terminal (where / which)".to_string();

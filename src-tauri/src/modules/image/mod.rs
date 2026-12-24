@@ -1,4 +1,4 @@
-use crate::config::{resolve_binary, AppSettings};
+use crate::config::AppSettings;
 use crate::errors::{AppError, AppResult};
 use crate::jobs::CancelToken;
 use crate::modules::pdf::convert::encode_base64;
@@ -10,7 +10,7 @@ use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{BufWriter, Cursor};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -540,17 +540,9 @@ pub fn remove_background_chroma(
     })
 }
 
-/// Runs Tesseract OCR lazily on an image when installed.
+/// Uses the same local OCR runtime as searchable PDFs and Word export.
 pub fn run_ocr(input: &Path, lang: &str, settings: &AppSettings) -> AppResult<String> {
-    let bin =
-        resolve_binary(settings.tesseract_path.as_deref(), &["tesseract"]).ok_or_else(|| {
-            AppError::MissingEngine {
-                engine: "Tesseract OCR".into(),
-                install_hint: "winget install UB-Mannheim.TesseractOCR  |  brew install tesseract"
-                    .into(),
-            }
-        })?;
-
+    let mut command = crate::ocr_engine::command(settings)?;
     let safe_lang: String = lang
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '+' || *c == '_')
@@ -561,8 +553,8 @@ pub fn run_ocr(input: &Path, lang: &str, settings: &AppSettings) -> AppResult<St
         safe_lang
     };
 
-    let output = Command::new(bin)
-        .arg(input)
+    let output = command
+        .arg(crate::storage::clean_display_path(input))
         .arg("stdout")
         .arg("-l")
         .arg(&lang_arg)

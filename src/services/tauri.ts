@@ -864,9 +864,11 @@ export const api = {
     input: string,
     outputPath: string | null,
     replaceOriginal = false,
-    level: 'low' | 'recommended' | 'extreme' | 'light' | 'balanced' | 'strong' | 'ultra' = 'recommended',
-    engine: 'auto' | 'native' | 'ghostscript' = 'auto'
-  ) => invoke<CompressReport>('pdf_compress', { input, outputPath, replaceOriginal, level, engine }),
+    level: 'lossless' | 'low' | 'recommended' | 'extreme' | 'light' | 'balanced' | 'strong' | 'ultra' = 'recommended',
+    engine: 'auto' | 'native' | 'ghostscript' = 'auto',
+    targetBytes?: number,
+    batch = false
+  ) => invoke<CompressReport>('pdf_compress', { input, outputPath, replaceOriginal, level, engine, targetBytes, batch }),
   pdfAuditSpace: (input: string) => invoke<PdfSpaceAuditReport>('pdf_audit_space', { input }),
   pdfAuditRedactions: (input: string) =>
     invoke<FauxRedactionReport>('pdf_audit_redactions', { input }),
@@ -902,7 +904,8 @@ export const api = {
     ownerPassword: string,
     replaceOriginal = false,
     allowPrint = true,
-    allowCopy = true
+    allowCopy = true,
+    currentPassword: string | null = null
   ) =>
     invoke<PdfFileResult>('pdf_protect', {
       input,
@@ -912,6 +915,7 @@ export const api = {
       ownerPassword,
       allowPrint,
       allowCopy,
+      currentPassword,
     }),
   pdfUnlock: (
     input: string,

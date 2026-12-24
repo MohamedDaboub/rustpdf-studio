@@ -119,7 +119,9 @@
     <div>
       <h2><BookOpen size={17} /> Bibliothèque de paquets LaTeX</h2>
       <p class="lib-sub">
-        Aperçus de rendu inspirés de CTAN, poids estimé en Mo, téléchargement et suppression avec confirmation.
+        {report?.packageManager === 'bundled'
+          ? 'Les paquets sont fournis avec Tectonic. Les commandes externes comme Biber et Inkscape ne sont pas incluses.'
+          : 'Exemples de rendu, poids estimé en Mo et gestion des paquets.'}
       </p>
     </div>
     <button type="button" class="btn btn-secondary btn-xs" disabled={loading} onclick={loadLibrary}>
@@ -136,7 +138,7 @@
       <div class="stat-pill">
         <span>Gestionnaire</span>
         <strong>
-          {report.packageManager === 'miktex'
+          {report.packageManager === 'bundled' ? 'Tectonic intégré' : report.packageManager === 'miktex'
             ? 'MiKTeX (mpm)'
             : report.packageManager === 'texlive'
               ? 'TeX Live (tlmgr)'
@@ -288,7 +290,9 @@
         <div class="pkg-foot">
           <span class="pkg-note">{pkg.engineNote}</span>
           <div class="pkg-actions">
-            {#if !pkg.installed}
+            {#if report?.packageManager === 'bundled'}
+              <span class="badge badge-ready">Intégré</span>
+            {:else if !pkg.installed}
               <button
                 type="button"
                 class="btn btn-secondary btn-xs"

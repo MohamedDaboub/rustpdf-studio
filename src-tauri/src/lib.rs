@@ -4,6 +4,8 @@ pub mod database;
 pub mod errors;
 pub mod jobs;
 pub mod modules;
+mod engines;
+pub mod ocr_engine;
 pub mod security;
 pub mod services;
 pub mod storage;
@@ -47,6 +49,11 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::export_studio_result,
+            commands::ocr::ocr_languages,
+            commands::ocr::ocr_page,
+            commands::local_tools::local_http,
+            commands::local_tools::remove_pdf_artifacts,
             commands::get_modules,
             commands::load_module,
             commands::unload_module,
@@ -131,6 +138,12 @@ pub fn run() {
             commands::latex::latex_project_images,
             commands::latex::latex_export_folder,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running RustPDF Studio");
+        .build(tauri::generate_context!())
+        .expect("error while building RustPDF Studio")
+        .run(|_, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                ocr_engine::cleanup();
+                engines::cleanup();
+            }
+        });
 }

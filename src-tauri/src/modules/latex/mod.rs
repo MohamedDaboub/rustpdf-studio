@@ -41,13 +41,29 @@ pub struct LatexCompileResult {
 }
 
 pub fn detect_latex_status(settings: &AppSettings) -> LatexEngineStatus {
-    let tectonic = resolve_binary(settings.tectonic_path.as_deref(), &["tectonic"]);
-    let pdflatex = resolve_binary(None, &["pdflatex"]);
-    let xelatex = resolve_binary(None, &["xelatex"]);
+    let bundled = crate::engines::version(&["tectonic"]).is_some()
+        && !settings
+            .tectonic_path
+            .as_deref()
+            .is_some_and(|p| Path::new(p.trim()).is_file());
+    let tectonic = if bundled {
+        None
+    } else {
+        resolve_binary(settings.tectonic_path.as_deref(), &["tectonic"])
+    };
+    let tinytex = crate::engines::version(&["pdflatex"]).is_some();
+    let (pdflatex, xelatex) = if tinytex {
+        (None, None)
+    } else {
+        (
+            resolve_binary(None, &["pdflatex"]),
+            resolve_binary(None, &["xelatex"]),
+        )
+    };
 
-    let preferred = if tectonic.is_some() {
+    let preferred = if bundled || tectonic.is_some() {
         Some("tectonic".to_string())
-    } else if pdflatex.is_some() {
+    } else if tinytex || pdflatex.is_some() {
         Some("pdflatex".to_string())
     } else if xelatex.is_some() {
         Some("xelatex".to_string())
@@ -86,37 +102,20 @@ pub fn compile_latex(
     }
 
     let status = detect_latex_status(settings);
-    let chosen = match engine_choice {
-        "tectonic" => status
-            .tectonic_path
-            .as_deref()
-            .map(|p| ("tectonic", PathBuf::from(p))),
-        "pdflatex" => status
-            .pdflatex_path
-            .as_deref()
-            .map(|p| ("pdflatex", PathBuf::from(p))),
-        "xelatex" => status
-            .xelatex_path
-            .as_deref()
-            .map(|p| ("xelatex", PathBuf::from(p))),
-        _ => {
-            if let Some(ref p) = status.tectonic_path {
-                Some(("tectonic", PathBuf::from(p)))
-            } else if let Some(ref p) = status.pdflatex_path {
-                Some(("pdflatex", PathBuf::from(p)))
-            } else {
-                status
-                    .xelatex_path
-                    .as_deref()
-                    .map(|p| ("xelatex", PathBuf::from(p)))
-            }
-        }
+    let engine_name = match engine_choice {
+        "tectonic" | "pdflatex" | "xelatex" => engine_choice,
+        _ => status.preferred.as_deref().unwrap_or("tectonic"),
     };
-
-    let (engine_name, engine_bin) = chosen.ok_or_else(|| AppError::MissingEngine {
-        engine: "Moteur LaTeX (Tectonic / MiKTeX / TeX Live)".into(),
-        install_hint: status.install_hint.clone(),
-    })?;
+    let custom = if engine_name == "tectonic" {
+        settings.tectonic_path.as_deref()
+    } else {
+        None
+    };
+    let engine_bin =
+        resolve_binary(custom, &[engine_name]).ok_or_else(|| AppError::MissingEngine {
+            engine: engine_name.into(),
+            install_hint: status.install_hint.clone(),
+        })?;
 
     // Isolated RAII work directory
     let ws = TempWorkspace::create(&PathBuf::from(&settings.temp_dir), "latex")?;
@@ -146,11 +145,22 @@ pub fn compile_latex(
     let compiled_pdf = ws.child("document.pdf");
 
     if engine_name == "tectonic" {
-        let out = Command::new(&engine_bin)
-            .current_dir(ws.path())
+        let mut cmd = Command::new(&engine_bin);
+        cmd.current_dir(ws.path())
             .env("openin_any", "p")
-            .arg("-X")
-            .arg("compile")
+            .args(["-X", "compile"]);
+        if let Some(root) = engine_bin
+            .parent()
+            .filter(|dir| dir.join("bundle.zip").is_file())
+        {
+            let bundle = tauri::Url::from_file_path(root.join("bundle.zip")).map_err(|_| {
+                AppError::Processing("Chemin de la bibliothèque TeX invalide.".into())
+            })?;
+            cmd.env("FONTCONFIG_FILE", root.join("fonts.conf"))
+                .env("TECTONIC_CACHE_DIR", root.join("cache"))
+                .args(["--bundle", bundle.as_str(), "--only-cached", "--untrusted"]);
+        }
+        let out = cmd
             .arg("document.tex")
             .arg("--outdir")
             .arg(ws.path())
@@ -162,7 +172,20 @@ pub fn compile_latex(
     } else {
         // pdflatex / xelatex: 2 passes for TOC/references, strictly -no-shell-escape and openin_any=p
         for pass in 1..=2 {
-            let out = Command::new(&engine_bin)
+            let mut cmd = Command::new(&engine_bin);
+            if crate::engines::version(&[engine_name]).is_some() {
+                let bin = engine_bin
+                    .parent()
+                    .ok_or_else(|| AppError::Processing("Dossier TeX absent".into()))?;
+                cmd.env("PATH", bin)
+                    .env("HOME", ws.path())
+                    .env("TEXMFHOME", ws.child("texmf"))
+                    .env("TEXMFVAR", ws.child("var"))
+                    .env("TEXMFCONFIG", ws.child("config"))
+                    .env_remove("TEXMFCNF")
+                    .env_remove("TEXINPUTS");
+            }
+            let out = cmd
                 .current_dir(ws.path())
                 .env("openin_any", "p")
                 .args([

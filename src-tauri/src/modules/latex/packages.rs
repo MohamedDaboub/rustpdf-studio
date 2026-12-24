@@ -365,7 +365,10 @@ pub fn build_latex_library_report(settings: &AppSettings) -> LatexLibraryReport 
         HashSet::new()
     };
     let has_tectonic = status.tectonic_path.is_some();
-    let package_manager = if resolve_binary(None, &["mpm"]).is_some() {
+    let bundled = status.preferred.as_deref() == Some("tectonic") && !has_tectonic;
+    let package_manager = if bundled {
+        Some("bundled".to_string())
+    } else if resolve_binary(None, &["mpm"]).is_some() {
         Some("miktex".to_string())
     } else if resolve_binary(None, &["tlmgr"]).is_some() {
         Some("texlive".to_string())
@@ -381,7 +384,7 @@ pub fn build_latex_library_report(settings: &AppSettings) -> LatexLibraryReport 
         .iter()
         .map(|s| {
             total_size += s.size_mb;
-            let inst = installed_set.contains(&s.name.to_ascii_lowercase())
+            let inst = bundled || installed_set.contains(&s.name.to_ascii_lowercase())
                 || (has_tectonic && s.name != "svg");
             if inst {
                 installed_count += 1;

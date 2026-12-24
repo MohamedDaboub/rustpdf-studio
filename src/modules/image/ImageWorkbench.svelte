@@ -304,7 +304,7 @@
         </div>
       </div>
       <span class="badge {tool.availability === 'ready' ? 'badge-ready' : 'badge-missing'}">
-        {tool.availability === 'ready' ? 'Natif Rust' : 'Tesseract requis'}
+        {tool.availability === 'ready' ? (tool.id === 'image.ocr' ? 'Tesseract local' : 'Natif Rust') : 'Tesseract requis'}
       </span>
     </div>
 

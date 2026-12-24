@@ -298,7 +298,8 @@ mod tests {
 
     #[test]
     fn temp_workspace_drops_cleanly() {
-        let base = std::env::temp_dir().join("rustpdf_studio_test_base");
+        let base =
+            std::env::temp_dir().join(format!("rustpdf_studio_test_base_{}", uuid::Uuid::new_v4()));
         let path_copy;
         {
             let ws = TempWorkspace::create(&base, "unit").unwrap();
@@ -312,7 +313,10 @@ mod tests {
 
     #[test]
     fn staging_file_replaces_same_and_cross_ext_atomically() {
-        let base = std::env::temp_dir().join("rustpdf_studio_test_staging");
+        let base = std::env::temp_dir().join(format!(
+            "rustpdf_studio_test_staging_{}",
+            uuid::Uuid::new_v4()
+        ));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
 

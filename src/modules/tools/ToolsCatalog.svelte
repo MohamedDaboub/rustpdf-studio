@@ -104,6 +104,15 @@
     </div>
   </div>
 
+  {#if categoryFilter==='pdf'}
+    <button class="btn btn-secondary" onclick={()=>appStore.openStudio('Lire et présenter un PDF')}>Lire, annoter et présenter un PDF →</button>
+    <button class="btn btn-secondary" onclick={()=>appStore.openStudio('','PDF')}>Autres outils PDF →</button>
+  {:else if !categoryFilter}
+    <button class="btn btn-secondary" onclick={() => appStore.openStudio('',query)}>
+      {tr(appStore.language, 'studioTools')} · {query ? 'Rechercher « ' + query + ' »' : 'Texte, données, PDF, images, calculs et autres outils'} →
+    </button>
+  {/if}
+
   {#if !categoryFilter && !query.trim()}
     <div class="catalog-tip panel">
       <Info size={16} />

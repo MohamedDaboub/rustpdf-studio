@@ -830,7 +830,7 @@
               <option value="native">Texte éditable (OOXML natif Rust)</option>
               <option value="visual">Fidélité visuelle exacte (pages rendues)</option>
               <option value="ocr">Document scanné (Tesseract OCR)</option>
-              <option value="libreoffice">LibreOffice Headless (si installé)</option>
+              <option value="libreoffice">LibreOffice Headless</option>
             </select>
           </label>
         {:else if activeTarget.kind === 'office' && activeTarget.param !== 'pdf_to_pdfa' && activeTarget.param !== 'pdf_to_epub' && activeTarget.param !== 'epub_to_pdf' && activeTarget.param !== 'json_to_pdf'}
@@ -839,7 +839,7 @@
             <select class="select" bind:value={officeEngine}>
               <option value="auto">Automatique (Natif Rust prioritaire)</option>
               <option value="native">Natif Rust (0 moteur externe)</option>
-              <option value="libreoffice">LibreOffice Headless (si installé)</option>
+              <option value="libreoffice">LibreOffice Headless</option>
             </select>
           </label>
         {/if}
