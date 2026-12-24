@@ -9,18 +9,6 @@
     Clock3,
     Search,
     ArrowUpRight,
-    FileText,
-    CodeXml,
-    Table2,
-    Image,
-    CaseSensitive,
-    FileArchive,
-    Calculator,
-    BriefcaseBusiness,
-    Palette,
-    AudioLines,
-    AtSign,
-    LockKeyhole,
   } from 'lucide-svelte';
   import { onMount, untrack } from 'svelte';
   import type { LazyViewLoader } from '$lib/app/registry';
@@ -99,20 +87,7 @@
     ),
   );
 
-  const icons = {
-    PDF: FileText,
-    Texte: CaseSensitive,
-    Données: Table2,
-    Développement: CodeXml,
-    Images: Image,
-    Design: Palette,
-    Fichiers: FileArchive,
-    Utilitaires: Calculator,
-    Entreprise: BriefcaseBusiness,
-    Médias: AudioLines,
-    'Réseaux sociaux': AtSign,
-    Sécurité: LockKeyhole,
-  };
+  import { familyIcons as icons } from './icons';
   const groups = Object.keys(icons) as Family[];
   function read(key: string): string[] {
     try {
@@ -271,13 +246,14 @@
         <h2><Icon size={18} /> {g} <small>{items.length}</small></h2>
         <div class="grid">
           {#each items as item}
+            {@const ItemIcon = icons[item.family]}
             <div class="entry">
               <button
                 class="open"
                 title={item.hint || item.name}
                 onclick={() => (appStore.studioAction = item.name)}
               >
-                {item.name}<ArrowUpRight size={14} />
+                <ItemIcon size={16} /><span>{item.name}</span><ArrowUpRight size={14} />
               </button>
               <button
                 class="pin"
@@ -407,6 +383,7 @@
     font-size: 13px;
     font-weight: 550;
   }
+  .open span { flex: 1; }
   .open :global(svg) {
     flex: none;
     color: var(--text-muted);

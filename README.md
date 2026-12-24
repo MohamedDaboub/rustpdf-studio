@@ -1,4 +1,4 @@
-# RustPDF Studio 0.9.4
+# RustPDF Studio 0.9.4.1
 
 **RustPDF Studio** est une suite professionnelle de traitement local de documents et médias, construite avec **Rust**, **Tauri 2**, **Svelte 5 (TypeScript)** et **SQLite**.
 
@@ -8,7 +8,7 @@
 
 Le [guide de correspondance](docs/CORRESPONDANCES.md) associe chaque usage examiné au nom de l’outil local correspondant et signale les limites repérées.
 
-Ouvrez **Atelier local** depuis la barre latérale ou recherchez un nom avec **Ctrl + K**. Le [catalogue](docs/ATELIER.md) recense 508 entrées dans 12 familles, en plus des 46 fiches du registre natif. Certains écrans regroupent plusieurs opérations et certains usages se recoupent entre les deux registres.
+Dans **Tous les outils**, dépliez une famille de l’**Atelier local** ou saisissez le nom d’un outil dans la recherche. Le raccourci **Ctrl + K** ouvre aussi la recherche depuis les autres écrans. Le [catalogue](docs/ATELIER.md) recense 508 entrées dans 12 familles, en plus des 46 fiches du registre natif. Certains écrans regroupent plusieurs opérations et certains usages se recoupent entre les deux registres.
 
 Pour les scans, commencez par **Redresser les scans PDF**, puis **Rendre un PDF recherchable (OCR)**. Sélectionnez les langues et enregistrez la copie avant d’utiliser **Rechercher dans plusieurs PDF**. Les éditions Windows x64 embarquent Tesseract 5 avec les modèles français, anglais et arabe. La sélection automatique par page est activée par défaut. La reconnaissance d’images et la conversion de scans vers Word utilisent aussi le moteur intégré.
 
@@ -24,7 +24,7 @@ L’atelier mémorise les noms des outils récents et favoris sur l’appareil. 
 ### Compresser un PDF
 
 1. Dans **PDF → Compresser PDF**, choisissez un ou plusieurs documents. Pour un fichier unique, sélectionnez dans l’aperçu la page dont vous souhaitez comparer la lisibilité.
-2. Choisissez **Sans perte** pour éviter de réencoder les images, **Impression** pour privilégier les détails, **Équilibré** pour partager un document ou **Minimal** pour privilégier le poids. Les trois derniers profils peuvent dégrader les images.
+2. Choisissez **Sans perte** pour éviter de réencoder les images, **Faible** pour privilégier les détails, **Moyenne** pour partager un document ou **Forte** pour privilégier le poids. Les trois derniers profils peuvent dégrader les images.
 3. Pour respecter une limite de pièce jointe, cochez **Viser une taille par fichier** et entrez une valeur en Mo décimaux. Le moteur repart de l’original à chaque essai et s’arrête au premier profil qui atteint la cible. Si la cible reste hors d’atteinte, il garde le résultat valide le plus léger, original compris.
 4. Cliquez sur **Valider et exécuter**. Une copie est proposée par défaut. La case de remplacement modifie le fichier source. En lot, consultez le bilan par document et ouvrez le dossier depuis la ligne correspondante.
 

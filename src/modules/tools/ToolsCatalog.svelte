@@ -3,8 +3,18 @@
   import { tr, trCategory } from '$lib/stores/i18n';
   import type { ModuleCategory } from '$lib/services/tauri';
   import ToolCard from '$lib/components/ToolCard.svelte';
-  import { Search, Info } from 'lucide-svelte';
+  import { Search, Info, Wrench } from 'lucide-svelte';
   import LatexLibraryView from '$lib/modules/latex/LatexLibraryView.svelte';
+
+  import { actions, matches, matchesNative } from '$lib/modules/studio/catalog';
+  import { familyIcons } from '$lib/modules/studio/icons';
+  import type { Family } from '$lib/modules/studio/types';
+
+  const families = Object.keys(familyIcons) as Family[];
+  let studioGroups = $derived(families.map(family => ({
+    family,
+    items: actions.filter(item => item.family === family && matches(item, query)),
+  })).filter(group => group.items.length));
 
   let { categoryFilter = null }: { categoryFilter?: ModuleCategory | null } = $props();
   let query = $state('');
@@ -64,12 +74,7 @@
     const q = query.trim().toLowerCase();
     return appStore.modules.filter((m) => {
       if (categoryFilter && m.category !== categoryFilter) return false;
-      if (!q) return true;
-      return (
-        m.name.toLowerCase().includes(q) ||
-        m.description.toLowerCase().includes(q) ||
-        m.id.toLowerCase().includes(q)
-      );
+      return matchesNative(m, q);
     });
   });
 
@@ -107,10 +112,28 @@
   {#if categoryFilter==='pdf'}
     <button class="btn btn-secondary" onclick={()=>appStore.openStudio('Lire et présenter un PDF')}>Lire, annoter et présenter un PDF →</button>
     <button class="btn btn-secondary" onclick={()=>appStore.openStudio('','PDF')}>Autres outils PDF →</button>
-  {:else if !categoryFilter}
-    <button class="btn btn-secondary" onclick={() => appStore.openStudio('',query)}>
-      {tr(appStore.language, 'studioTools')} · {query ? 'Rechercher « ' + query + ' »' : 'Texte, données, PDF, images, calculs et autres outils'} →
-    </button>
+  {/if}
+
+  {#if !categoryFilter && studioGroups.length}
+    <section class="cat-section">
+      <div class="studio-head">
+        <h2><Wrench size={18} /> {tr(appStore.language, 'studioTools')}</h2>
+        <button class="btn btn-secondary" onclick={() => appStore.openStudio('', query)}>Ouvrir l’atelier</button>
+      </div>
+      {#each studioGroups as group (group.family)}
+        {@const Icon = familyIcons[group.family]}
+        <details open={!!query.trim()}>
+          <summary><Icon size={16} /> {group.family} <span class="cat-count">{group.items.length}</span></summary>
+          <div class="catalog-grid studio-grid">
+            {#each group.items as item (item.name)}
+              <button class="studio-tool" title={item.hint || item.name} onclick={() => appStore.openStudio(item.name)}>
+                <Icon size={16} /> {item.name}
+              </button>
+            {/each}
+          </div>
+        </details>
+      {/each}
+    </section>
   {/if}
 
   {#if !categoryFilter && !query.trim()}
@@ -149,6 +172,26 @@
 </div>
 
 <style>
+  .studio-head, .studio-head h2, .studio-tool {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .studio-head { justify-content: space-between; flex-wrap: wrap; }
+  .studio-head h2 { font-size: 17px; }
+  summary { cursor: pointer; padding: 8px; }
+  summary :global(svg) { vertical-align: middle; margin-inline: 5px; }
+  .studio-grid { margin-block: 8px; }
+  .studio-tool {
+    padding: 12px;
+    text-align: start;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+  }
+  .studio-tool:hover { border-color: var(--accent); }
+  .studio-tool :global(svg) { flex-shrink: 0; color: var(--accent); }
+
   .catalog {
     max-width: 1280px;
     margin: 0 auto;

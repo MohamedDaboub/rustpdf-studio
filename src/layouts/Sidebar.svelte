@@ -4,7 +4,6 @@
   import {
     Home,
     LayoutGrid,
-    Wrench,
     FileText,
     Image,
     Clapperboard,
@@ -29,7 +28,6 @@
   const items: NavItem[] = [
     { id: 'home', key: 'home', icon: Home, group: 'studio' },
     { id: 'all-tools', key: 'allTools', icon: LayoutGrid, group: 'studio' },
-    { id: 'studio', key: 'studioTools', icon: Wrench, group: 'studio' },
     { id: 'pdf', key: 'pdf', icon: FileText, group: 'modules' },
     { id: 'video', key: 'video', icon: Clapperboard, group: 'modules' },
     { id: 'audio', key: 'audio', icon: AudioLines, group: 'modules' },
@@ -60,7 +58,7 @@
         {/if}
         {#each items.filter((i) => i.group === group.key) as item}
           {@const Icon = item.icon}
-          {@const active = appStore.activeSection === item.id && !appStore.activeToolId}
+          {@const active = (appStore.activeSection === item.id || (appStore.activeSection === 'studio' && item.id === 'all-tools')) && !appStore.activeToolId}
           {@const label = tr(appStore.language, item.key)}
           <button
             type="button"

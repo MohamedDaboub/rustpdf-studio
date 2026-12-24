@@ -30,7 +30,8 @@ try {
     route.abort();
   });
   await page.goto(server.resolvedUrls.local[0]);
-  await page.locator('nav').getByText('Atelier local').click();
+  await page.locator('nav').getByText('Tous les outils').click();
+  await page.getByRole('button', { name: 'Ouvrir l’atelier' }).click();
   const choose = async (name) => page.getByRole('button', { name, exact: true }).first().click();
   await choose('Éditeur Markdown, HTML et CSS');
   const frame = page.frameLocator('iframe[title="Aperçu du document"]');

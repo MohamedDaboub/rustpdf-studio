@@ -38,7 +38,13 @@ try {
     return route.continue();
   });
   await page.goto(server.resolvedUrls.local[0]);
-  await page.locator('nav').getByText('Atelier local').click();
+  await page.locator('nav').getByText('Tous les outils').click();
+  await page.locator('.catalog-search input').fill('Formater le JSON');
+  const result = page.getByRole('button', { name: 'Formater le JSON', exact: true });
+  assert.equal(await result.locator('svg').count(), 1);
+  await result.click();
+  await page.getByRole('heading', { name: 'Formater le JSON' }).waitFor();
+  await page.locator('.studio header button').first().click();
   await page.locator('.studio .entry').first().waitFor();
   const names = await page.locator('.open').allTextContents();
   console.log(

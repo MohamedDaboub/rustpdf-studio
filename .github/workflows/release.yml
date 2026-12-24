@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag de release (ex: v0.9.4)'
+        description: 'Tag de release (ex: v0.9.4.1)'
         required: true
-        default: 'v0.9.4'
+        default: 'v0.9.4.1'
         type: string
 
 permissions:
@@ -59,15 +59,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --lib offline_windows_engines -- --ignored
 
-      - name: Build Tauri MSI & Portable ZIP + SHA256SUMS
-        shell: pwsh
-        run: |
-          pnpm tauri build --bundles msi
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./scripts/package-portable.ps1
-          $sums = ./scripts/verify-windows.ps1 | ForEach-Object { $_.Replace('RustPDF Studio_', 'RustPDF.Studio_') }
-          $sums | Out-File -FilePath "src-tauri/target/release/bundle/SHA256SUMS.txt" -Encoding ascii
-
       - name: Determine Release Tag
         id: meta
         shell: pwsh
@@ -75,6 +66,25 @@ jobs:
           $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "${{ inputs.tag }}" }
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "title=RustPDF Studio $tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Build Tauri MSI & Portable ZIP + SHA256SUMS
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          if ($tag -match '^v(\d+\.\d+\.\d+\.\d+)$') {
+            $version = $Matches[1]
+            pnpm tauri build --no-bundle
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $zip = ./scripts/package-portable.ps1 -Version $version
+            $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $(Split-Path $zip -Leaf)" | Set-Content src-tauri/target/release/bundle/SHA256SUMS.txt -Encoding ascii
+            exit 0
+          }
+          pnpm tauri build --bundles msi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/package-portable.ps1
+          $sums = ./scripts/verify-windows.ps1 | ForEach-Object { $_.Replace('RustPDF Studio_', 'RustPDF.Studio_') }
+          $sums | Out-File -FilePath "src-tauri/target/release/bundle/SHA256SUMS.txt" -Encoding ascii
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

@@ -82,9 +82,9 @@
 
   const compressionModes: CompressModeCard[] = [
     { id: 'lossless', title: 'Sans perte', badge: 'Fidélité', subtitle: 'Conserver les images à l’identique', spec: 'Flux et ressources en double' },
-    { id: 'low', title: 'Impression', badge: 'Fin', subtitle: 'Préserver les détails des photos', spec: 'Environ 200 ppp' },
-    { id: 'recommended', title: 'Équilibré', badge: 'Défaut', subtitle: 'Partager un document lisible', spec: '120 à 150 ppp' },
-    { id: 'extreme', title: 'Minimal', badge: 'Fort', subtitle: 'Réduire au maximum les images', spec: '72 à 78 ppp · Détails réduits' },
+    { id: 'low', title: 'Faible', badge: 'Impression', subtitle: 'Préserver les détails des photos', spec: 'Environ 200 ppp' },
+    { id: 'recommended', title: 'Moyenne', badge: 'Par défaut', subtitle: 'Partager un document lisible', spec: '120 à 150 ppp' },
+    { id: 'extreme', title: 'Forte', badge: 'Poids minimal', subtitle: 'Réduire au maximum les images', spec: '72 à 78 ppp · Détails réduits' },
   ];
 
   const RING_R = 34;
@@ -869,6 +869,7 @@
             <span>Jusqu’à cinq essais, de la meilleure qualité au poids minimal. Si la cible est inaccessible, le plus petit résultat valide est conservé.</span>
           </label>
         {:else}
+        <strong>Niveau de compression</strong>
         <div class="compress-cards" role="radiogroup" aria-label="Niveau de compression PDF">
           {#each compressionModes as mode}
             <button

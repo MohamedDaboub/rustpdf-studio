@@ -82,6 +82,15 @@ try {
     await page.getByText('Compresser un PDF', { exact: true }).first().click();
     await page.locator('.drop-btn').click();
     await page.locator('.pv-thumb').waitFor();
+    assert.equal(await page.getByRole('radio', { name: /Moyenne/ }).getAttribute('aria-checked'), 'true');
+    for (const [label, level] of [['Faible', 'low'], ['Forte', 'extreme'], ['Moyenne', 'recommended']]) {
+      await page.getByRole('radio', { name: new RegExp(label) }).click();
+      await page.getByText('Valider et exécuter').click();
+      await page.waitForFunction(n => window.calls.length === n, count);
+      const manual = await page.evaluate(() => window.calls.splice(0));
+      assert.ok(manual.every(call => call.level === level && call.targetBytes == null));
+      await page.locator('.result-banner').waitFor();
+    }
     await page.getByText('Viser une taille par fichier').click();
     await page.getByRole('button', { name: '200 Ko', exact: true }).click();
     await page.getByText('Valider et exécuter').click();
